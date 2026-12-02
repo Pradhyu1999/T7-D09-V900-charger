@@ -65,12 +65,12 @@ def run(script, *args):
 
 
 OUTS = dict(
-    sor=f"{OUT}/V900_SOR_Spec_SE-SOR-V900-001_RevA.xlsx",
-    syrs=f"{OUT}/V900_SyRS_SE-SyRS-V900-001_RevA.xlsx",
-    dvp=f"{OUT}/V900_DVPR_SE-DVP-V900-001_RevA.xlsx",
-    evt=f"{OUT}/V900_EVT_Plan_SE-EVT-V900-001_RevA.xlsx",
-    dvt=f"{OUT}/V900_DVT_Plan_SE-DVT-V900-001_RevA.xlsx",
-    fmea=f"{OUT}/V900_DFMEA_SE-FMEA-V900-001_RevA.xlsx",
+    sor=f"{OUT}/V900_SOR_Spec_SE-SOR-V900-001_RevB.xlsx",
+    syrs=f"{OUT}/V900_SyRS_SE-SyRS-V900-001_RevB.xlsx",
+    dvp=f"{OUT}/V900_DVPR_SE-DVP-V900-001_RevB.xlsx",
+    evt=f"{OUT}/V900_EVT_Plan_SE-EVT-V900-001_RevB.xlsx",
+    dvt=f"{OUT}/V900_DVT_Plan_SE-DVT-V900-001_RevB.xlsx",
+    fmea=f"{OUT}/V900_DFMEA_SE-FMEA-V900-001_RevB.xlsx",
 )
 
 if __name__ == "__main__":

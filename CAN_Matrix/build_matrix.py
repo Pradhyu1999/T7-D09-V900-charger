@@ -16,7 +16,7 @@ from openpyxl.utils import get_column_letter as CL
 OUT = sys.argv[1]
 DOC, REV = "SE-CAN-T7D-001", "B"
 C.DATE = "02-Dec-2026"
-SUBT = "LECCS CAN layer, Draft IS 17017-31 Version 2 Annex FF - T7-D09 (with CP) and V900 (PP-only): identical frames"
+SUBT = "LECCS CAN layer, Draft IS 17017-31 Version 2 Annex FF - T7-D09 (with CP) and V900 (CAN-only detection, no CP, no PP sense): identical frames"
 C.SUB = SUBT; C.title.__defaults__ = ("A", SUBT)
 def title(ws, t): C.title(ws, t, DOC, REV, sub=SUBT)
 
@@ -289,13 +289,13 @@ EC = [("E101", "Mains over-voltage (> 276 V for 1 s)", "508H Malfunction", "Erro
       ("E205", "DC absolute over-voltage > 150 V", "508H ChargingSysError; 50AH DCOverVoltage", "Emergency, HW path <= 30 ms", "P-14", "Yes", "Yes"),
       ("E207", "Short-circuit test on DC cable failed", "508H ChargingSysError; 50AH ShortCircuitFail", "Error shutdown", "P-16", "Yes", "Yes"),
       ("E208", "Insulation fault (pre-check)", "508H ChargingSysError + Malfunction", "Error shutdown", "P-17", "Yes", "Yes"),
-      ("E301", "T7-D09: CP error band. V900: PP fault band (> 2.0 V / between bands)", "508H ChargingSysError", "Error shutdown", "P-22", "Yes", "Yes"),
-      ("E302", "T7-D09: CP < 3.9 V. V900: PP outside 0.45-0.90 V while energised", "508H ChargingSysError", "Emergency, HW path <= 30 ms", "P-23", "Yes", "Yes"),
+      ("E301", "CP error band (T7-D09 only; V900 Rev B has no CP and no PP sense)", "508H ChargingSysError", "Error shutdown", "P-22", "Yes", "No"),
+      ("E302", "CP < 3.9 V while energised (T7-D09 only; not used in V900)", "508H ChargingSysError", "Emergency, HW path <= 30 ms", "P-23", "Yes", "No"),
       ("E304", "CAN timeout (1000 ms)", "508H ChargingSysError; 50AH CANCommFail", "Error shutdown", "P-25", "Yes", "Yes"),
       ("E305", "Handshake timeout (6 s)", "508H ChargingSysError", "Error shutdown, never energised", "P-26", "Yes", "Yes"),
       ("E306", "Incompatible EV (protocol, AC mode, V_lim > 120 V)", "508H EVIncompatibility stays 1", "No energy transfer", "P-27", "Yes", "Yes"),
       ("E307", "EV reported an error (500H / 503H flags)", "508H ChargingSysError", "Error shutdown", "P-28", "Yes", "Yes"),
-      ("E308", "EV opened its contactor under load (current collapse)", "508H ChargingSysError", "Emergency, HW path <= 30 ms", "P-40", "No", "Yes"),
+      ("E308", "Current collapse: EV contactor opened or connector pulled under load (V900)", "508H ChargingSysError", "Emergency, HW path <= 30 ms", "P-40", "No", "Yes"),
       ("E401", "Over-temperature", "508H Malfunction; 50AH OverTemperature", "Error shutdown", "P-29", "Yes", "Yes"),
       ("I601", "Stopped by the user at the charger", "508H StopControl = 1 during shutdown", "Normal shutdown", "P-37", "Yes", "Yes"),
       ("I603", "Authentication failed or not completed in 60 s", "508H EVAuthStatus = Failed (1)", "Back to B1", "P-39", "Yes", "Yes")]

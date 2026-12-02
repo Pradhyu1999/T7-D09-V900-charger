@@ -31,7 +31,9 @@ def apply_reqs(g):
             q = dict(SYS_DEFAULTS, id=c["id"]); q.update(c["f"])
             SYS.insert(_find(SYS, lambda x: x["id"] == c["after"]) + 1, q)
     for c in D.SSR_CHANGES:
-        if c["action"] == "Modify":
+        if c["action"] == "Delete":
+            del SSR[_find(SSR, lambda q: q["id"] == c["id"])]
+        elif c["action"] == "Modify":
             SSR[_find(SSR, lambda q: q["id"] == c["id"])].update(c["f"])
         else:
             q = dict(SSR_DEFAULTS, id=c["id"]); q.update(c["f"])
@@ -45,7 +47,9 @@ def apply_reqs(g):
 
 def _tab(tab, changes, k=0):
     for c in changes:
-        if c.get("add"):
+        if c.get("delete"):
+            del tab[_find(tab, lambda r: r[k] == c["key"])]
+        elif c.get("add"):
             assert not any(r[k] == c["key"] for r in tab), c["key"]
             tab.append(c["new"])
         else:

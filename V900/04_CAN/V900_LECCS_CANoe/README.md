@@ -1,41 +1,44 @@
-# V900 LECCS V2 – DBC and CANoe simulation (PP-only, no control pilot)
+# V900 LECCS V2 – DBC and CANoe simulation (Rev B: CAN-only detection, no CP, no PP sense)
 
-This package is the CANoe simulation for the **V900**. The V900 is the T7-D09 900 W DC-only charger built **without a control pilot (CP)**. It detects the scooter only through the proximity pilot (PP) and CAN. This is deviation D-01 from IS 17017-31; the change impact analysis is V900-CIA-001.
+This package is the CANoe simulation for the **V900**. The V900 is the T7-D09 900 W DC-only charger built **without a control pilot (CP)** and, from Rev B, **without PP sensing in the charger**. The charger knows a scooter is there only when the scooter starts talking on CAN. The CP removal is deviation D-01 from IS 17017-31; the change impact analysis is V900-CIA-001 Rev B.
 
 - **Protocol basis:** unchanged. Draft IS 17017-31 Version 2 (Jul-30 draft), Annex EE (DC sequence) and Annex FF (CAN), from github.com/chargeforbharat/LECCS.
-- **CAN database:** the frames and signals are identical to the T7-D09 DBC (22 frames, 150 signals; checked with cantools). CP is not a CAN signal, so nothing on the bus changes.
+- **CAN database:** the frames and signals are identical to the T7-D09 DBC (22 frames, 150 signals; checked with cantools). CP and PP are not CAN signals, so nothing on the bus changes.
 - **What changes:** how the charger detects, permits and stops. The simulation control DBC also changes.
 
 ## What is different from the T7-D09 package
 
-| Item | T7-D09 | V900 |
+| Item | T7-D09 | V900 Rev B |
 |---|---|---|
-| Vehicle detection | CP falls to the Wait band; PP | PP sense: V_PP ≈ 0.652 V (valid 0.45–0.90 V), or the first EV frame |
-| Permission to energise | CP Permission band + 500H enable | PP valid + 503H latch + 500H enable (digital only) |
-| PP / CP fault before energising | CP Error band → E301 | PP fault band (> 2.0 V, e.g. PP-R open, or between bands) → **E301** |
-| Unplug under load | CP / PP lost → stop | PP leaves the valid window → 20 ms hardware filter → relays open (**E302**), ≤ 30 ms in total |
+| Vehicle detection | CP falls to the Wait band; PP | First valid EV frame. The scooter starts CAN on its own PP-Detect (the cable PP-R goes to the scooter only) |
+| Permission to energise | CP Permission band + 500H enable | 503H latch + 500H enable (digital only) |
+| PP / CP fault before energising | CP Error band → E301 | Not detectable by the charger. With PP-R open the scooter never starts CAN, so the charger stays silent in A. E301 / E302 are not used |
+| Unplug under load | CP / PP lost → stop | PP breaks first at the scooter; the scooter opens its contactor ≤ 20 ms (interface IR-01); the charger sees the current collapse → relays open (**E308**), ≤ 30 ms in total |
 | Scooter opens its contactor under load | (CP S2 would stop the charger) | Current-collapse detector: I < 10 % of the regulated value for 5 ms → relays open (**E308**) |
-| Standard Type 7 EV that needs CP | Charges | Waits for CP and never starts CAN → handshake timeout **E305**, never energised |
-| `EnvEVSE_CP_V` | CP voltage | Removed. New outputs `EnvEVSE_PP_V`, `EnvEVSE_PPState`, `EnvEV_Contactor` |
-| Charger fault 6 | – | PP-R open in the cable (V_PP ≈ 4.75 V) |
+| End of session | CP back to 12 V | No EV frame for 1.2 s with the output off → state A (last error code kept for display) |
+| Standard Type 7 EV that needs CP | Charges | Waits for CP and never starts CAN → the charger stays silent in A, never energised |
+| `EnvEVSE_CP_V` | CP voltage | Removed. New output `EnvEV_Contactor` |
+| Charger fault 6 | – | PP-R open in the cable (the scooter reads "not connected") |
 | Scooter faults 4 / 5 | – | 4 = contactor opens under load without a CAN stop; 5 = standard EV that needs CP |
 | Test module | TC-01 … TC-12 | TC-01 … TC-16 (TC-12 changed; TC-13 to TC-16 new) |
 
-The sources are generated from the T7-D09 package by `tools/make_v900_can.py`. Every change is a numbered text patch, so the two packages cannot drift apart unnoticed.
+The sources are generated from the T7-D09 package by `tools/make_v900_can.py`. Every change is a text patch, so the two packages cannot drift apart unnoticed.
+
+**Safety note.** Without CP and without PP sense, nothing in the charger reacts to the connector being pulled until the current collapses. The protection against arcing on a fast pull is the connector latch (driven from 503H), backed by the scooter's contactor response (IR-01) and the charger's current-collapse detector. See SOR Calcs I and open items TBC-25 to TBC-29.
 
 ## Contents
 
 | Folder / file | What it is |
 |---|---|
 | `dbc/LECCS_IS17017-31_V2_V900.dbc` | Protocol database. Frames and signals are the same as the T7-D09 DBC; only names and comments say V900. |
-| `dbc/V900_SimControl.dbc` | Simulation controls and outputs as environment variables (no frames), including the PP sense outputs. |
-| `capl/EVSE_V900.can` | Charger node: PP sense and classification, PP-loss and current-collapse emergencies through a modelled hardware path, Annex EE state machine, VIN authentication, short-circuit test, 900 W / 20 A power stage with derating. |
-| `capl/EV_Scooter_V900.can` | Scooter node. It starts CAN on its own PP detection. Pack model, BMS CC/CV, latch and contactor sequence. Fault 4 opens the contactor under load; fault 5 is a standard EV that waits for CP. |
+| `dbc/V900_SimControl.dbc` | Simulation controls and outputs as environment variables (no frames). |
+| `capl/EVSE_V900.can` | Charger node: CAN-only detection, current-collapse emergency through a modelled hardware path, 1.2 s CAN-silence end of session, Annex EE state machine, VIN authentication, short-circuit test, 900 W / 20 A power stage with derating. |
+| `capl/EV_Scooter_V900.can` | Scooter node. It starts CAN on its own PP detection and opens its contactor within 20 ms of losing PP. Pack model, BMS CC/CV, latch and contactor sequence. Fault 4 opens the contactor under load; fault 5 is a standard EV that waits for CP. |
 | `capl/V900_TestModule.can` | Automated test module, TC-01 to TC-16, linked to DVP tests and SYS requirements. It takes about 5 minutes. |
 | `traces/V900_S1…S12_*.asc` | 12 reference scenarios produced from the same logic. |
 | `traces/LECCS_V2_HappyFlow_Reference_PCAN.asc` | The real V2 session from the repo, for comparison. |
-| `docs/V900_LECCS_V2_CAN_Matrix_SE-CAN-V900-001_RevA.xlsx` | Communication matrix: bus, messages, signals, sequence, error codes (E301 / E302 / E308 for V900), notes and test map. |
-| `docs/V900_Emergency_Stops_S9_S11.png` | The two new emergency stops at 4 ms resolution. |
+| `docs/V900_LECCS_V2_CAN_Matrix_SE-CAN-V900-001_RevA.xlsx` | Communication matrix: bus, messages, signals, sequence, error codes (E308 for V900), notes and test map. |
+| `docs/V900_Emergency_Stops_S9_S11.png` | The two emergency stops at 4 ms resolution. |
 | `docs/V900_S1_FullCharge_Session.png` | A full simulated session. |
 | `tools/` | Python sources: `refmodel.py` and `scenarios.py` (reference model and checks), `gen_dbc.py` (DBCs), `capl_lint.py`, `plot_v900.py`, and `make_v900_can.py` (the patch list against the T7-D09 package). |
 
@@ -49,7 +52,7 @@ The steps are the same as for the T7-D09 package. Only the file names change.
 4. **Choose the bus mode.** Use **Simulated Bus**, or one VN channel in loopback.
 5. **Compile all nodes.**
 6. **Run it.** Start the measurement, click into the **Write** window, press **h** for the keys, then **p** to plug in.
-7. **Graphics (recommended).** Add `SE_DCOutputCurrent`, `EV_ReqDCCurrent`, `EnvEVSE_PP_V`, `EnvEVSE_PPState`, `EnvEVSE_State` and `EnvEV_Contactor`. Use a separate graphics window for `EnvEVSE_PP_V`, because it has a different scale.
+7. **Graphics (recommended).** Add `SE_DCOutputCurrent`, `EV_ReqDCCurrent`, `EnvEVSE_State`, `EnvEVSE_ErrorCode` and `EnvEV_Contactor`.
 8. **Automated tests.** In **Test Setup**, insert a **CAPL Test Module** with `capl\V900_TestModule.can`, compile, start the measurement and run the module. Keep both simulation nodes active, and don't press keys during the run.
 
 ## Controls
@@ -64,32 +67,31 @@ The steps are the same as for the T7-D09 package. Only the file names change.
 | `+` / `-` | start SoC ±10 % | `t` / `g` | ambient +5 / −5 °C |
 | `k` | battery time scale | `r` | clear all injected faults |
 
-Try these in order: **p** (normal session), then **e** ×4 during charging (contactor opens → E308), then **r**, **p**, **p** and **p** again during charging to unplug (E302). For the PP-R fault, press **f** ×6 before plugging in (E301).
+Try these in order: **p** (normal session), then **e** ×4 during charging (contactor opens → E308), then **r**, **p**, **p** and **p** again during charging to unplug (E308, then state A after 1.2 s). For the PP-R fault, press **f** ×6 before plugging in (the scooter stays silent, the charger stays in A).
 
-## PP sense in the model
+## Detection and stop timing in the model
 
 | Quantity | Value | Source |
 |---|---|---|
-| V_PP plugged | 0.652 V (worst case 0.587–0.721 V) | SOR Calcs I: scooter 5 V via 1 kΩ into PP-R 150 Ω ∥ 1 MΩ |
-| Not connected / valid / fault | < 0.30 V / 0.45–0.90 V / > 2.0 V or between bands | SYS-CHG-022 |
-| Classification debounce | 10 ms | SYS-CHG-022 |
-| PP-loss hardware filter | 20 ms, relays open ≤ 30 ms | SSR-CTL-002, SYS-CHG-007 |
-| DC pins part after PP on withdrawal | 30 ms (PP is the first-break contact) | modelling assumption |
+| Detection | first valid EV frame (500H / 501H / 503H …) | SYS-CHG-009 |
+| End of session | no EV frame for 1.2 s with the output off → state A | SYS-CHG-022 |
+| Scooter contactor after PP loss | ≤ 20 ms | interface IR-01 (TBC-25) |
 | Current collapse | I < 10 % of the regulated current for 5 ms, command > 2 A | SYS-PRT-018 |
-| End of session | PP not connected for 100 ms and no EV frame for 200 ms → state A | V900 state machine |
+| Relays open after collapse | ≤ 30 ms from the event | SYS-CHG-007 |
 
 ## What was checked here
 
 - **DBC:** the protocol DBC loads in strict mode. Its frames and signals compare equal to the T7-D09 DBC field by field (ID, length, cycle, senders, start bit, length, byte order, sign, scale, offset, range, unit, value table).
-- **Logic:** the reference model runs 12 scenarios with 180 checks; **0 failed**. The T7-D09 checks still pass, and these were added:
-  - relays never close without PP valid;
-  - unplug under load: E302 and 0 A at +20 ms (limit 30 ms);
-  - PP-R open: E301 at 12 ms, the scooter stays silent, no energy;
+- **Logic:** the reference model runs 12 scenarios with 173 checks; **0 failed**. The T7-D09 checks still pass, and these were added:
+  - the charger transmits nothing before the first EV frame;
+  - unplug under load: 0 A at +20 ms, E308 at +28 ms (limit 30 ms), state A about 1.2 s after the last EV frame;
+  - PP-R open: the scooter stays silent, the charger stays in A, no energy;
   - contactor opens under load: E308 at +8 ms (limit 30 ms);
-  - standard EV that needs CP: E305 6.00 s after B1, never energised.
-- **CAPL:** linted against both DBCs: names, declarations and braces, 0 issues. It has not been compiled in CANoe, because there is no CANoe here. If the first compile reports anything, send the message text and line number.
+  - standard EV that needs CP: the charger stays silent in A for 9 s, never energised.
+- **CAPL:** linted against both DBCs (names, declarations, braces, reserved words, no `.raw`), 0 issues. Not compiled here, because there is no CANoe in this environment. If the first compile reports anything, send the message text and line number.
 
 ## Limits of the model
 
-- The PP voltage is set from the plug state and the PP-R fault. It does not model noise or tolerance spread. Noise immunity (risk R-13) has to be proven on hardware at DV-CTL-01.
-- A standard Type 7 EV may behave differently from fault 5. For example, it might start CAN and then report a CP error (E307). Both outcomes leave the EV unenergised. The test checks the E305 case defined in SYS-SAF-009.
+- The scooter's 20 ms contactor response (IR-01) is an assumption until the scooter supplier confirms it (TBC-25). If it is slower, the DC pins can part under load on a fast pull; the latch is then the only protection.
+- Output current is measured by the model directly. On the real V900 it depends on the DC-DC module reporting V and I (TBC-28).
+- A standard Type 7 EV may behave differently from fault 5. For example, it might start CAN and then report a CP error (E307). Both outcomes leave the EV unenergised.

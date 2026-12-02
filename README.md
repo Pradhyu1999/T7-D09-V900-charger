@@ -5,7 +5,7 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 | Folder | Variant | Detection | Standard claim |
 |---|---|---|---|
 | `T7-D09_V2/` | Baseline, Rev A amd 1 | Control pilot (CP) + proximity pilot (PP) + CAN | IS 17017-31 (Draft V2 Annex AA / EE / FF) |
-| `V900/` | Derived variant, Rev A | PP + CAN only, **no CP** | Deviation D-01 declared; only scooters on the V900 compatibility list (D-02) |
+| `V900/` | Derived variant, Rev B | CAN only: **no CP, no PP sense** in the charger | Deviation D-01 declared; only scooters on the V900 compatibility list (D-02) |
 
 ## CAN_Matrix
 
@@ -35,27 +35,31 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 
 | Folder | Contents |
 |---|---|
-| `00_Change_Impact` | **v900_delta.py**: the file that defines every change against T7-D09 V2 (V-01…V-73). **V900-CIA-001**: the change impact workbook (register with old and new text, requirement detail, ripple to tests / safety / DFMEA, deviations, affected documents, unchanged items, open items) |
+| `00_Change_Impact` | **v900_delta.py**: the file that defines every change against T7-D09 V2 (V-01…V-79). **V900-CIA-001**: the change impact workbook (register with old and new text, requirement detail, ripple to tests / safety / DFMEA, deviations, affected documents, unchanged items, open items) |
 | `01_Requirements` | SOR (SE-SOR-V900-001) and SyRS (SE-SyRS-V900-001), generated from the V2 sources plus the delta |
 | `02_Verification` | DVP&R, EVT plan, DVT plan, DFMEA for V900 |
-| `03_Figures` | Fig. 3-V900 (charger state machine, PP-only), Fig. 11-V900 (system flow with CAN IDs, no CP) and Fig. 12-V900 (PP-only interface, voltage windows, safety chain) |
-| `04_CAN` | Protocol DBC (frames and signals identical to V2) and the V900 CANoe package: PP-based charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots |
+| `03_Figures` | Fig. 3-V900 (charger state machine, CAN-only detection), Fig. 11-V900 (system flow with CAN IDs, no CP) and Fig. 12-V900 (interface, withdrawal timing, safety chain) |
+| `04_CAN` | Protocol DBC (frames and signals identical to V2) and the V900 CANoe package: CAN-only charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots |
 | `05_Generator_Sources` | Python sources that rebuild the V900 set from the V2 sources and the delta |
-| `06_Simulator` | Interactive CAN session simulator for V900 (PP sense in place of CP), a single offline HTML file |
+| `06_Simulator` | Interactive CAN session simulator for V900 (detection by CAN, no CP, no PP sense), a single offline HTML file |
 
 ## Key differences in V900
 
-- **Detection:** V_PP about 0.652 V (valid 0.45-0.90 V), or the first EV frame.
-- **Permission:** PP valid, latch confirmed and 500H charging enabled.
-- **New emergency paths:**
-  - PP loss: 20 ms filter, relays open within 30 ms (E302);
-  - scooter contactor opens under load: current-collapse detector (E308).
-- **Standard Type 7 EVs:** never energised (E305, SAF-009).
+Rev B reflects the actual V900 hardware: no CP, no PP feedback, no latch sense, no output V/I sense in the charger.
+
+- **Detection:** the first valid EV frame. The cable's PP-R goes to the scooter only; the scooter starts CAN on its own PP-Detect.
+- **Permission:** 503H latch = 1 (reported by the scooter, which drives the latch) and 500H charging enabled.
+- **End of session:** no EV frame for 1.2 s with the output off → state A.
+- **Emergency path:** current-collapse detector (E308) covers both the scooter opening its contactor under load and a pull under load (the scooter opens its contactor ≤ 20 ms after losing PP, IR-01). E301 / E302 are not used.
+- **Withdrawal under load:** on a fast pull the DC pins part about 2 ms after PP, before anything can stop the current. The connector latch is the real protection (SOR Calcs I).
+- **Standard Type 7 EVs:** never start CAN, so the charger stays silent in A and never energises (SAF-009).
 - **CAN:** unchanged.
 - **Open decisions** (V900-CIA-001, sheet Open_Items):
-  - TBC-25: scooter PP-Detect source;
+  - TBC-25: scooter interface requirement IR-01 (CAN start, contactor ≤ 20 ms on PP loss);
   - TBC-26: certification route;
-  - TBC-27: acceptance of the residual risk H-14.
+  - TBC-27: acceptance of the residual risk H-14;
+  - TBC-28: output V / I from the DC-DC module (assumed);
+  - TBC-29: supply PE check (missing in current hardware).
 
 ## Not in this zip
 
@@ -66,7 +70,7 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 
 - All workbooks recalculate with 0 formula errors.
 - SyRS quality gates: 13 pass; 8 compound statements are marked for review at SRR.
-- CAN reference models: 0 failed checks (V2: 9 scenarios; V900: 12 scenarios, 180 checks).
+- CAN reference models: 0 failed checks (V2: 9 scenarios; V900: 12 scenarios, 173 checks).
 - CAPL: lint is clean. The code has not been compiled in CANoe yet.
 
 ## Public release notes

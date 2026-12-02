@@ -4,8 +4,8 @@
    Runs against the two simulation nodes EVSE_V900.can and EV_Scooter_V900.can (keep them active).
    Drives the bench through the environment variables of V900_SimControl.dbc and checks the bus.
    Same checks as tools/scenarios.py. Total run time about 5 minutes (TC-06 waits the full 60 s).
-   V900 (no CP): TC-12 PP-loss emergency E302, TC-13 PP sense, TC-14 PP-R open E301, TC-15 current collapse E308,
-   TC-16 standard Type 7 EV that needs CP is never energised (E305).
+   V900 (no CP, no PP sense): TC-12 unplug under load E308, TC-13 CAN-only detection, TC-14 PP-R open (silent),
+   TC-15 current collapse E308, TC-16 standard Type 7 EV that needs CP is never energised (charger silent in A).
 
    Trace to the DVP (SE-DVP-V900-001):  DV-COM-01 (CAN protocol), DV-INT-01 (vehicle interoperability),
    DV-PRT-xx (protection reactions). Requirement IDs are given per test case.
@@ -20,7 +20,7 @@ variables
   const int W_INCOMPAT = 1;  const int W_AUTH = 2;    const int W_STATUS = 3;   const int W_READY = 4;
   const int W_SAFE = 5;      const int W_CANFAIL = 6; const int W_SCD = 7;      const int W_LATCH = 8;
   const int W_ENABLED = 9;   const int W_STATE = 10;  const int W_ERR = 11;     const int W_OUTI = 12;
-  const int W_STOPCTL = 13; const int W_PPSTATE = 14;
+  const int W_STOPCTL = 13;
 
   // cycle-time measurement: 0 = 500H, 1 = 501H, 2 = 503H, 3 = 505H, 4 = 508H, 5 = 509H, 6 = 50AH, 7 = 510H
   int   gMeasure;
@@ -53,7 +53,6 @@ float sigVal(int w)
   if (w == W_STATE)    return getValue(EnvEVSE_State);
   if (w == W_ERR)      return getValue(EnvEVSE_ErrorCode);
   if (w == W_OUTI)     return getValue(EnvEVSE_OutI);
-  if (w == W_PPSTATE)  return getValue(EnvEVSE_PPState);
   return -1;
 }
 
@@ -354,53 +353,48 @@ testcase TC11_Stop_FromCharger()
 testcase TC12_Unplug_UnderLoad()
 {
   long d, d2;
-  testCaseTitle("TC-12", "Connector pulled under load: PP-loss emergency stop (V900)");
-  testCaseDescription("DV-SAF-02. SYS-CHG-007 / SYS-CHG-016 / SSR-CTL-002. PP leaves the valid window -> 20 ms hardware filter -> relays open (E302) within 30 ms; then state A.");
+  testCaseTitle("TC-12", "Connector pulled under load: scooter contactor + current-collapse emergency (V900)");
+  testCaseDescription("DV-SAF-02. SYS-CHG-007 / 016 / 022, SYS-PRT-018, IR-01. The scooter opens its contactor <= 20 ms after losing PP; the charger sees the current collapse (E308, <= 30 ms); back to A after 1.2 s of CAN silence.");
   bench(0, 0, 0, 20, 30);
   if (!plugAndCharge()) return;
   testWaitForTimeout(3000);
   putValue(EnvEV_Plugged, 0);
   d = waitFor(W_OUTI, 0, 100);
-  snprintf(gTxt, elcount(gTxt), "Output current 0 A %d ms after unplugging (limit 30 ms; 20 ms PP filter, sim tick 4 ms)", d);
+  snprintf(gTxt, elcount(gTxt), "Output current 0 A %d ms after unplugging (limit 30 ms; scooter contactor 20 ms, sim tick 4 ms)", d);
   chk(d >= 0 && d <= 30, "TC12.1", gTxt);
-  snprintf(gTxt, elcount(gTxt), "Error code %d (302 = E302 PP-loss emergency)", (int)getValue(EnvEVSE_ErrorCode));
-  chk(getValue(EnvEVSE_ErrorCode) == 302, "TC12.2", gTxt);
-  d2 = waitFor(W_STATE, 0, 500);
-  snprintf(gTxt, elcount(gTxt), "EVSE in A_Unplugged %d ms later (PP not connected for 100 ms)", d2);
-  chk(d2 >= 0, "TC12.3", gTxt);
+  d = waitFor(W_ERR, 308, 100);
+  snprintf(gTxt, elcount(gTxt), "Error code %d (308 = E308 current collapse)", (int)getValue(EnvEVSE_ErrorCode));
+  chk(d >= 0, "TC12.2", gTxt);
+  d2 = waitFor(W_STATE, 0, 2000);
+  snprintf(gTxt, elcount(gTxt), "EVSE in A_Unplugged %d ms later (1.2 s without an EV frame)", d2);
+  chk(d2 >= 1000 && d2 <= 1600, "TC12.3", gTxt);
 }
 
-testcase TC13_PP_Sense()
+testcase TC13_CAN_Detection()
 {
-  float v;
-  testCaseTitle("TC-13", "PP sense: not connected and valid window (V900, no CP)");
-  testCaseDescription("DV-CTL-01. SYS-CHG-004 / 009 / 021 / 022. V_PP < 0.30 V unplugged; 0.45-0.90 V (0.652 V nominal) plugged into a listed scooter; the session starts without CP.");
+  long d;
+  testCaseTitle("TC-13", "CAN-only detection: no CP, no PP sense (V900)");
+  testCaseDescription("DV-CTL-01. SYS-CHG-004 / 009 / 021 / 022. Unplugged the charger is silent in A; the session starts on the first valid EV frame.");
   bench(0, 0, 0, 20, 30);
-  v = getValue(EnvEVSE_PP_V);
-  snprintf(gTxt, elcount(gTxt), "Unplugged: V_PP = %.3f V, PP state %d (0 = not connected)", v, (int)getValue(EnvEVSE_PPState));
-  chk(v < 0.30 && getValue(EnvEVSE_PPState) == 0, "TC13.1", gTxt);
-  plugIn();
-  v = getValue(EnvEVSE_PP_V);
-  snprintf(gTxt, elcount(gTxt), "Plugged: V_PP = %.3f V (window 0.45-0.90 V), PP state %d (1 = valid)", v, (int)getValue(EnvEVSE_PPState));
-  chk(v >= 0.45 && v <= 0.90 && getValue(EnvEVSE_PPState) == 1, "TC13.2", gTxt);
-  snprintf(gTxt, elcount(gTxt), "EVSE state %d (>= 1: session started without CP)", (int)getValue(EnvEVSE_State));
-  chk(getValue(EnvEVSE_State) >= 1, "TC13.3", gTxt);
+  testWaitForTimeout(500);
+  snprintf(gTxt, elcount(gTxt), "Unplugged: EVSE state %d (0 = A, silent)", (int)getValue(EnvEVSE_State));
+  chk(getValue(EnvEVSE_State) == 0, "TC13.1", gTxt);
+  putValue(EnvEV_Plugged, 1);
+  d = waitFor(W_STATE, 1, 1000);
+  snprintf(gTxt, elcount(gTxt), "State B1 %d ms after plug-in (first EV frame, no CP / PP sense)", d);
+  chk(d >= 0 && d <= 300, "TC13.2", gTxt);
 }
 
 testcase TC14_PP_R_Open()
 {
-  long d;
-  testCaseTitle("TC-14", "PP-R open in the cable: PP fault band, no energy transfer");
-  testCaseDescription("DV-CTL-01. SYS-CHG-006 / P-22. V_PP about 4.75 V -> fault band -> E301 within 100 ms; the scooter's PP-Detect also reads open and stays silent.");
+  testCaseTitle("TC-14", "PP-R open in the cable: scooter never starts, charger stays silent");
+  testCaseDescription("DV-CTL-01. SYS-CHG-005, IR-01. The scooter's PP-Detect reads 'not connected' and never sends; the charger never leaves A and never energises.");
   bench(0, 0, 0, 20, 30);
   putValue(EnvEVSE_Fault, 6);
   putValue(EnvEV_Plugged, 1);
-  d = waitFor(W_ERR, 301, 1000);
-  snprintf(gTxt, elcount(gTxt), "E301 after %d ms (limit 100 ms); V_PP = %.2f V; PP state %d (2 = fault)", d, getValue(EnvEVSE_PP_V), (int)getValue(EnvEVSE_PPState));
-  chk(d >= 0 && d <= 100 && getValue(EnvEVSE_PPState) == 2, "TC14.1", gTxt);
-  testWaitForTimeout(2000);
-  snprintf(gTxt, elcount(gTxt), "No energy transfer: state %d, output current %.1f A", (int)getValue(EnvEVSE_State), getValue(EnvEVSE_OutI));
-  chk(getValue(EnvEVSE_State) >= 10 && getValue(EnvEVSE_OutI) == 0, "TC14.2", gTxt);
+  testWaitForTimeout(3000);
+  snprintf(gTxt, elcount(gTxt), "State %d (0 = A), output current %.1f A, Ready %d", (int)getValue(EnvEVSE_State), getValue(EnvEVSE_OutI), (int)$SE_Ready);
+  chk(getValue(EnvEVSE_State) == 0 && getValue(EnvEVSE_OutI) == 0 && $SE_Ready == 0, "TC14.1", gTxt);
   putValue(EnvEVSE_Fault, 0);
 }
 
@@ -424,24 +418,21 @@ testcase TC15_EV_Contactor_Opens()
 
 testcase TC16_Standard_EV_Needs_CP()
 {
-  long d;
   testCaseTitle("TC-16", "Standard Type 7 EV that needs CP: never energised");
-  testCaseDescription("DV-INT-01. SYS-SAF-009 / D-02. The EV waits for a CP signal that V900 does not have and never starts CAN; the charger ends the attempt on the 6 s handshake timeout (E305).");
+  testCaseDescription("DV-INT-01. SYS-SAF-009 / D-02. The EV waits for a CP signal that V900 does not have and never starts CAN; the charger stays silent in A.");
   bench(0, 0, 0, 20, 30);
   putValue(EnvEV_Fault, 5);
   putValue(EnvEV_Plugged, 1);
-  d = waitFor(W_ERR, 305, 8000);
-  snprintf(gTxt, elcount(gTxt), "E305 after %d ms (expected 6.0-6.3 s)", d);
-  chk(d >= 5900 && d <= 6300, "TC16.1", gTxt);
-  snprintf(gTxt, elcount(gTxt), "Never energised: Ready %d, status %d, output current %.1f A", (int)$SE_Ready, (int)$SE_Status, getValue(EnvEVSE_OutI));
-  chk($SE_Ready == 0 && $SE_Status == 0 && getValue(EnvEVSE_OutI) == 0, "TC16.2", gTxt);
+  testWaitForTimeout(8000);
+  snprintf(gTxt, elcount(gTxt), "After 8 s: state %d (0 = A), Ready %d, output current %.1f A", (int)getValue(EnvEVSE_State), (int)$SE_Ready, getValue(EnvEVSE_OutI));
+  chk(getValue(EnvEVSE_State) == 0 && $SE_Ready == 0 && getValue(EnvEVSE_OutI) == 0, "TC16.1", gTxt);
   putValue(EnvEV_Fault, 0);
 }
 
 // ===================================================================================================== main
 void MainTest()
 {
-  testModuleTitle("V900 (PP-only, no CP) LECCS V2 DC charging - CAN protocol and sequence tests");
+  testModuleTitle("V900 (CAN-only detection, no CP) LECCS V2 DC charging - CAN protocol and sequence tests");
   testModuleDescription("Simulated EVSE (EVSE_V900.can) and scooter (EV_Scooter_V900.can) on one CAN channel at 500 kbit/s. Database LECCS_IS17017-31_V2_V900.dbc.");
   TC01_Handshake_CycleTimes();
   TC02_PairedVIN_Authentication();
@@ -455,7 +446,7 @@ void MainTest()
   TC10_Derating_LowMains();
   TC11_Stop_FromCharger();
   TC12_Unplug_UnderLoad();
-  TC13_PP_Sense();
+  TC13_CAN_Detection();
   TC14_PP_R_Open();
   TC15_EV_Contactor_Opens();
   TC16_Standard_EV_Needs_CP();

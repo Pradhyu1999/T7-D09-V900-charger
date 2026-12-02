@@ -7,7 +7,8 @@
               Battery time is accelerated by EnvEV_TimeScale (default x30); CAN timing stays real.
    V900: the scooter starts CAN on its own PP detection (no CP). Fault 4 opens the battery contactor under load without
    a CAN stop (charger must detect the current collapse, E308); fault 5 models a standard Type 7 EV that waits for CP
-   and never starts CAN (charger E305, never energised). An open PP-R (charger fault 6) reads as 'not connected'.
+   and never starts CAN (charger stays silent in A, never energised). On loss of PP the scooter opens its contactor
+   within 20 ms (IR-01). An open PP-R (charger fault 6) reads as 'not connected'.
    Same logic and timings as tools/refmodel.py (class EV).
 
    Keys (focus on Write or Trace window):  p = plug / unplug        s = rider stops charging
@@ -23,7 +24,7 @@ variables
 {
   const int  TICK_MS = 4;
   const long T_CANTO = 1000;
-  const long T_DC_BREAK = 30;      // ms: on withdrawal the DC contacts part this long after PP (PP is the first-break contact)
+  const long T_EV_OPEN = 20;       // ms: IR-01, the scooter opens its battery contactor this long after losing PP
   const int  P_OFF = 0;  const int P_IDLE = 1;  const int P_LATCH = 2;  const int P_WAITREADY = 3;  const int P_CONTACTOR = 4;
   const int  P_CHARGING = 5;  const int P_STOPPING = 6;  const int P_WAITUNLATCH = 7;  const int P_DONE = 8;
 
@@ -161,7 +162,7 @@ void evTick()
   if (!getValue(EnvEV_Plugged) || getValue(EnvEVSE_Fault) == 6)      // PP-Detect: unplugged, or PP-R open reads as not connected
   {
     if (gPhase != P_OFF) { evSetPhase(P_OFF); gTUnplug = t; }
-    if (gContactor && t - gTUnplug < T_DC_BREAK) putValue(EnvEV_Contactor, 1);   // PP is first-break: DC pins part 30 ms later
+    if (gContactor && t - gTUnplug < T_EV_OPEN) putValue(EnvEV_Contactor, 1);    // IR-01: contactor opens <= 20 ms after losing PP
     else { gContactor = 0; putValue(EnvEV_Contactor, 0); putValue(EnvEV_BattVoltage, 0); }
     return;
   }

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ideal CAN Session Simulator - V900 (PP-only)</title>
+<title>Ideal CAN Session Simulator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: bench-instrument calm; every number is something the bus actually carried.
-   IDEA: a CAN analyser on the bench between the scooter and the V900 (PP-only) charger: traffic view, trace window, frame decoder.
+   IDEA: a CAN analyser on the bench between the scooter and the V900 (no CP, no PP sense) charger: traffic view, trace window, frame decoder.
    PICTURE: the two nodes joined by the bus, one track per message ID, frames travelling in their real direction and order.
    COLOUR and TYPE: white / ink with signal green for charger frames and deep blue for scooter frames; Space Grotesk, Inter, JetBrains Mono for bytes.
    LAYOUT: green title band; traffic picture with transport controls; trace beside decoder; signals and chart; message table, events, export. */
@@ -60,7 +60,7 @@ textarea{width:100%;height:160px;font:12px "JetBrains Mono";background:var(--mis
 </head>
 <body>
 <header class="band top"><div class="wrap">
-  <h1>Ideal CAN session: <span style="white-space:nowrap">V900</span> charger ↔ scooter <span style="white-space:nowrap">(PP-only, no CP)</span></h1>
+  <h1>Ideal CAN session: <span style="white-space:nowrap">V900</span> charger ↔ scooter <span style="white-space:nowrap">(no CP, no PP sense)</span></h1>
   <p>Every frame of one fault-free home charging session, from plug-in to unplug, per Draft IS 17017-31 Version 2 (Annex EE sequence with VIN authentication, Annex FF frames) on a 500 kbit/s bus. Bytes are encoded, CRC-checked and bit-stuffed exactly as they would appear on the wire.</p>
   <div class="kpis" id="kpis"></div>
 </div></header>
@@ -109,11 +109,11 @@ textarea{width:100%;height:160px;font:12px "JetBrains Mono";background:var(--mis
     <p class="small" style="margin-top:0">Window = the 2,000 frames up to the cursor. Condensed = every frame whose bytes changed, plus one full cycle each minute (whole session). Vector ASC is saved as .txt; rename it to .asc for CANalyzer or SavvyCAN.</p>
     <div class="pager" id="exp"></div><p class="small" id="expmsg"></p><textarea id="expbox" hidden readonly aria-label="Export text"></textarea></div>
   <div class="card"><h2>What “ideal” means here</h2>
-    <p class="small" style="margin-top:0">No bit errors, retransmissions, jitter, derating or faults. Charger frames start every 100 ms (identification frames every 1 s); scooter frames 50 ms later, VIN frames only until authentication succeeds; frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The scooter pack, BMS logic and identifiers are illustrative. Byte and bit positions follow Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 (16-bit values little-endian), identical to DBC LECCS_IS17017-31_V2_V900.dbc (same frames as T7-D09) and the SOR ICD. V900 has no control pilot (deviation D-01): the charger detects the scooter by PP sense (0.652 V) and CAN; permission is PP valid + latch + 500H enable; the CAN content is the same as T7-D09. Re-check when V2 is published (TBC-09).</p></div>
+    <p class="small" style="margin-top:0">No bit errors, retransmissions, jitter, derating or faults. Charger frames start every 100 ms (identification frames every 1 s); scooter frames 50 ms later, VIN frames only until authentication succeeds; frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The scooter pack, BMS logic and identifiers are illustrative. Byte and bit positions follow Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 (16-bit values little-endian), identical to DBC LECCS_IS17017-31_V2_V900.dbc (same frames as T7-D09) and the SOR ICD. V900 has no control pilot (deviation D-01) and no PP sense: the scooter starts CAN on its own PP-Detect and the charger detects it on the first valid EV frame; permission is 503H latch + 500H enable; the session ends after 1.2 s without an EV frame. The CAN content is the same as T7-D09. Re-check when V2 is published (TBC-09).</p></div>
 </div></section>
 
 <script>
-// V900 (PP-only, no control pilot) ideal CAN session engine, derived from the T7-D09 engine. Deterministic: simulate(cfg) precomputes the whole session.
+// V900 Rev B (CAN-only detection: no control pilot, no PP sense) ideal CAN session engine, derived from the T7-D09 engine. Deterministic: simulate(cfg) precomputes the whole session.
 // Byte layout = Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 = DBC LECCS_IS17017-31_V2_V900.dbc (frames identical to T7-D09).
 // Sequence = Annex EE with VIN authentication, same order and timings as the CANoe nodes EVSE_V900.can / EV_Scooter_V900.can.
 const CANSim = (() => {
@@ -249,16 +249,18 @@ const CANSim = (() => {
       const ms = Math.round(t * 1000) % 100;
       const S_ = STATES[m.st];
       // ---- sequence (Draft V2 Annex EE)
-      if (S_ === "A" && at(T.plug) && !T.done) { m.cp = 0.652; m.pp = 1; m.chgTx = true; T.chg0 = t;
-        go(t, "B1", "Plug-in: V_PP 0 → 0.652 V (scooter PP-Detect 5 V / 1 kΩ through PP-R 150 Ω; valid 0.45–0.90 V after 10 ms; no CP in V900); scooter starts CAN on its PP detection; charger starts 508H / 509H / 510H / 50AH every 100 ms (incompatible = 1, wait-for-auth = 1, safe to unlatch = 1) and 584H–587H every 1 s"); T.evTx = +(t + 0.25).toFixed(2); }
-      if (S_ === "B1" && at(T.evTx)) { m.evTx = true; m.vinTx = true; go(t, "B2", "Scooter starts 500H–503H, 505H, 580H–583H and VIN 588H–58AH every 100 ms; handshake timer 6 s"); T.hs = +(t + 0.10).toFixed(2); }
+      if (S_ === "A" && at(T.plug) && !T.done && !m.evTx) { m.pp = 1; m.evTx = true; m.vinTx = true;
+        ev(t, "Plug-in: the scooter's own PP-Detect sees PP-R 150 Ω and it starts 500H–503H, 505H, 580H–583H and VIN 588H–58AH every 100 ms. The charger has no CP and no PP sense: it is still silent in A"); T.det = +(t + 0.10).toFixed(2); }
+      if (S_ === "A" && at(T.det) && m.evTx && !m.chgTx) { m.chgTx = true; T.chg0 = t;
+        go(t, "B1", "First valid EV frame received: the charger detects the scooter on CAN (no CP, no PP sense); charger starts 508H / 509H / 510H / 50AH every 100 ms (incompatible = 1, wait-for-auth = 1, safe to unlatch = 1) and 584H–587H every 1 s"); T.evTx = +(t + 0.25).toFixed(2); }
+      if (S_ === "B1" && at(T.evTx)) { m.evTx = true; m.vinTx = true; go(t, "B2", "Charger checks the 500H–502H handshake content; handshake timer 6 s"); T.hs = +(t + 0.10).toFixed(2); }
       if (S_ === "B2" && at(T.hs)) { m.incompat = false; m.confVlim = p.vLim;
         go(t, "B2A", `Handshake passed: protocol 1 (V2), mode DC, voltage limit ${p.vLim.toFixed(1)} V ≤ 120 V → 508H B0 b2 = 0, confirmed limit set; authentication starts (508H B0 b3 = 1)`); T.vin = +(t + 0.10).toFixed(2); }
       if (S_ === "B2A" && at(T.vin) && m.auth === 0) { m.auth = 3; ev(t, `VIN ${VIN} received (588H WMI ${VIN.slice(0, 3)} · 589H VDS ${VIN.slice(3, 9)} · 58AH VIS ${VIN.slice(9)}) → 508H auth status 3 (in progress)`); T.ok = +(t + 0.30).toFixed(2); }
       if (S_ === "B2A" && at(T.ok) && m.auth === 3) { m.auth = 2; ev(t, "VIN found in the paired list (no owner action) → 508H auth status 2 (success); scooter stops sending 588H–58AH"); T.vinOff = +(t + 0.10).toFixed(2); T.b3 = +(t + 0.30).toFixed(2); }
       if (T.vinOff && at(T.vinOff) && m.vinTx) m.vinTx = false;
       if (S_ === "B2A" && at(T.b3)) { m.evLatch = true; go(t, "B3", "Scooter locks its inlet latch (300 ms) and reports 503H B0 b1 = 1"); T.en = +(t + 0.10).toFixed(2); }
-      if (S_ === "B3" && at(T.en)) { m.enabled = true; go(t, "B4", "Scooter sets 500H B1 b0 charging enabled = 1; permission = PP valid + latch + enable (no CP Permission band in V900)"); T.d1 = +(t + 0.05).toFixed(2); }
+      if (S_ === "B3" && at(T.en)) { m.enabled = true; go(t, "B4", "Scooter sets 500H B1 b0 charging enabled = 1; permission = 503H latch + 500H enable (no CP Permission band in V900)"); T.d1 = +(t + 0.05).toFixed(2); }
       if (S_ === "B4" && at(T.d1)) { m.safe = false; m.vOut = 9.2; go(t, "D1", "Start condition: immediate mode → short-circuit test (R3 = 1000 Ω gives 9.2 V); 50AH safe to unlatch = 0"); T.iso = +(t + 0.5).toFixed(2); }
       if (S_ === "D1" && at(T.iso) && !T.isoS) { T.isoS = 1; m.vOut = 0; ev(t, "R3 test passed (9.2 V within 3–15 V); polarity correct; insulation measurement started"); T.rdy = +(t + 1.5).toFixed(2); }
       if (S_ === "D1" && T.isoS && at(T.rdy)) { m.ready = true; go(t, "D2", "Insulation 5.0 MΩ > 12 kΩ (100 Ω/V); 2 s test complete → 508H B1 b3 ready = 1"); T.cont = +(t + 0.5).toFixed(2); }
@@ -275,7 +277,8 @@ const CANSim = (() => {
       }
       if (S_ === "E1" && m.evLatch && at(T.unl)) { m.evLatch = false; m.unlock = false; m.commStop = true;
         ev(t, `Scooter unlatches (503H B0 b1 = 0) and sets 500H B1 b5 communication stop; session stored: ${m.kwh.toFixed(3)} kWh, ${((T.stop0 - T.d3s) / 60).toFixed(1)} min in D3`); T.unplug = +(t + 3.0).toFixed(2); }
-      if (S_ === "E1" && T.unplug && at(T.unplug)) { m.cp = 0.0; m.pp = 0; m.chgTx = false; m.evTx = false; T.done = 1; go(t, "A ", "User unplugs: V_PP → 0 V (PP not connected for 100 ms) → both nodes stop CAN transmission; ready for next session"); tEnd = t + 1.0; }
+      if (S_ === "E1" && T.unplug && at(T.unplug) && !T.done) { m.pp = 0; m.evTx = false; T.done = 1; ev(t, "User unplugs (latch released, output already 0 V): PP breaks at the scooter, the scooter stops CAN. The charger cannot see PP; it waits for 1.2 s without an EV frame"); T.gone = +(t + 1.2).toFixed(2); tEnd = T.gone + 1.0; }
+      if (S_ === "E1" && T.gone && at(T.gone)) { m.chgTx = false; T.gone = 0; go(t, "A ", "No EV frame for 1.2 s with the output off → session over, charger stops CAN transmission and returns to A; ready for next session"); }
       if (S_ === "D3" && T.d3s === undefined) T.d3s = t;
       // ---- EV BMS (every 100 ms at +50 ms offset, before its frames)
       if (ms === 50 && STATES[m.st] === "D3") {
@@ -412,7 +415,7 @@ function drawBus() {
   });
   const busY = Hh - 30;
   h += `<line x1="${nw + 6}" x2="${W - nw - 6}" y1="${busY - 3}" y2="${busY - 3}" stroke="var(--ink)" stroke-width="2"/><line x1="${nw + 6}" x2="${W - nw - 6}" y1="${busY + 3}" y2="${busY + 3}" stroke="var(--muted)" stroke-width="2"/>`;
-  h += `<text x="${W / 2}" y="${busY + 20}" text-anchor="middle" font-size="${nar ? 11 : 12}" fill="var(--muted)">${nar ? "" : "CAN_H / CAN_L · 120 Ω each end · "}500 kbit/s · V_PP ${si.cp[k].toFixed(2)} V</text>`;
+  h += `<text x="${W / 2}" y="${busY + 20}" text-anchor="middle" font-size="${nar ? 11 : 12}" fill="var(--muted)">${nar ? "" : "CAN_H / CAN_L · 120 Ω each end · "}500 kbit/s · detection by CAN (no CP, no PP sense)</text>`;
   if (!flow) {
     const i1 = fAt(cur), seen = {}; for (let i = i1; i >= 0 && cur - F.t[i] < win; i--) {
       const id = F.id[i], r = ROWOF[id]; if (r === undefined) continue;

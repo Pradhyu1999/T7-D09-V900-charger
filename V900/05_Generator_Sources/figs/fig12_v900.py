@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Fig. 12-V900: vehicle interface without control pilot (PP-only), PP voltage windows and the safety chain. Usage: fig12_v900.py OUT.png"""
+"""Fig. 12-V900 Rev B: vehicle interface with CAN-only detection (no CP, no PP sense), withdrawal timing and the safety chain. Usage: fig12_v900.py OUT.png"""
 import sys
 import matplotlib
 matplotlib.use("Agg")
@@ -34,9 +34,9 @@ def t(x, y, s, fs=8, c=DK, ha="left", va="center", w="normal", st="normal"):
 
 
 # ---------------------------------------------------------------- titles
-t(0.25, H - 0.3, "Fig. 12-V900 - Vehicle interface without control pilot: PP sense, voltage windows and safety chain", 18, NAVY, va="top", w="bold")
-t(0.25, H - 0.72, "V900 (deviation D-01 from IS 17017-31: no CP-PS, RP or CP detection) · derived from Draft IS 17017-31 V2 Fig. AA.1 / Table AA.2 · SE-SOR-V900-001 Rev A, Calcs I, "
-                  "SYS-CHG-021/022, PRT-018 · Fig. 12-V900 Rev A", 9.5, "#595959", va="top")
+t(0.25, H - 0.3, "Fig. 12-V900 - Vehicle interface with CAN-only detection (no CP, no PP sense): withdrawal timing and safety chain", 18, NAVY, va="top", w="bold")
+t(0.25, H - 0.72, "V900 (deviation D-01 from IS 17017-31: no CP-PS, RP or CP detection; Rev B: no PP sense, no latch sense, no output V/I sense in the charger) · derived from Draft IS 17017-31 V2 Fig. AA.1 · "
+                  "SE-SOR-V900-001 Rev B, Calcs I, SYS-CHG-021/022, PRT-018 · Fig. 12-V900 Rev B", 9.5, "#595959", va="top")
 
 # ---------------------------------------------------------------- frames
 YT, YB = 9.95, 5.05
@@ -61,14 +61,12 @@ line([(CX0 + 0.55, PY[7]), (rx, PY[7]), (rx, PY[7] + 0.12)], z=5)
 ax.add_patch(Rectangle((rx - 0.07, PY[7] + 0.12), 0.14, PY[5] - PY[7] - 0.24, fc="white", ec=RED, lw=1.3, zorder=5))
 line([(rx, PY[5] - 0.12), (rx, PY[5]), (CX0 + 0.55, PY[5])], z=5)
 t(rx - 0.12, (PY[5] + PY[7]) / 2, "PP-R\n150 Ω\n±5 %", 6.8, RED, "right", w="bold")
-# CP not connected marker
-t(CX0 + 0.875, PY[6] - 0.25, "not connected", 6.6, GRY, "center", st="italic")
 
 # ---------------------------------------------------------------- charger internals
 # power path
 box(0.45, 8.85, 1.35, 0.6, "DC-DC\n30-120 V · 20 A", fc="#EEF2F8", fs=7.4)
 box(2.15, 8.95, 0.9, 0.42, "Fuse\n25 A DC", fc="white", fs=6.8)
-box(3.4, 8.85, 1.2, 0.6, "Shunt\n(I_OUT)", fc="white", fs=7)
+box(3.4, 8.85, 1.2, 0.6, "I_OUT from DC-DC\nmodule (TBC-28)", fc="white", ec=AMB, fs=6.8)
 box(5.0, 8.62, 1.15, 0.9, "K1 / K2\n2-pole\nrelay", fc="white", ec=NAVY, fs=7.2, weight="bold")
 line([(1.8, 9.25), (2.15, 9.25)]); line([(3.05, 9.25), (3.4, 9.25)]); line([(4.6, 9.25), (5.0, 9.25)])
 line([(6.15, 9.25), (CX0 + 0.55, 9.25)]); line([(6.15, 8.75), (CX0 + 0.55, 8.75)])
@@ -76,113 +74,96 @@ line([(1.8, 8.95), (1.95, 8.95), (1.95, 8.75), (5.0, 8.75)])
 t(6.3, 9.38, "DC+", 7, DK); t(6.3, 8.62, "DC−", 7, DK)
 # PE
 line([(6.6, 7.75), (CX0 + 0.55, 7.75)], c=GRN, lw=1.6)
-t(6.62, 7.66, "PE (plug earth;\nPP reference)", 6.6, GRN, va="top")
+t(6.62, 7.66, "PE (plug earth)\nPE check: open (TBC-29)", 6.6, GRN, va="top")
 
-# PP sense chain
-box(5.05, 6.75, 2.6, 0.62, "Isolated differential PP sense\nZ_in ≥ 1 MΩ · 1 kHz low-pass", fc="#EDE7F6", ec=PUR, fs=7.2, weight="bold")
-line([(7.65, 7.2), (7.95, 7.2), (7.95, PY[7]), (CX0 + 0.55, PY[7])], c=PUR, lw=1.4)
-line([(7.65, 6.9), (7.85, 6.9), (7.85, 7.6), (8.1, 7.6), (8.1, PY[5])], c=PUR, lw=1.0, ls=(0, (3, 2)))
-box(2.55, 6.75, 2.15, 0.62, "Window comparator\n0.30 · 0.45 · 0.90 · 2.0 V", fc="#EDE7F6", ec=PUR, fs=7.2)
-line([(5.05, 7.06), (4.7, 7.06)], c=PUR, arrow=True)
-box(0.45, 6.75, 1.75, 0.62, "Classify ≤ 10 ms:\nnot conn. / valid / fault", fc="#EDE7F6", ec=PUR, fs=6.9)
-line([(2.55, 7.06), (2.2, 7.06)], c=PUR, arrow=True)
+# PP and CP contacts end in the connector: no sense circuit in the V900 charger
+for pin in (7, 6):
+    line([(7.3, PY[pin]), (CX0 + 0.55, PY[pin])], c=GRY, ls=(0, (2, 2)), lw=1)
+    line([(8.52, PY[pin] - 0.08), (8.68, PY[pin] + 0.08)], c=RED, lw=2, z=6); line([(8.52, PY[pin] + 0.08), (8.68, PY[pin] - 0.08)], c=RED, lw=2, z=6)
+box(4.75, 6.2, 2.55, 1.05, "", fc="white", ec=GRY, ls="--", lw=1)
+t(6.02, 6.72, "REMOVED in V900:\nCP-PS 11.6 V · RP 887 Ω · CP detection\nPP sense (Rev B) · latch sense", 6.6, GRY, "center", st="italic")
 
 # safety path and MCU
 box(0.45, 7.75, 3.0, 0.72, "Independent safety path (no MCU)\nany trip → cut relay coil drive ≤ 10 ms", fc="#FBE5D6", ec=RED, fs=7.2, weight="bold")
 line([(3.45, 8.11), (5.58, 8.11), (5.58, 8.62)], c=RED, lw=1.4, arrow=True)
 t(4.0, 8.22, "coil drive", 6.6, RED)
-box(3.65, 7.62, 1.2, 0.36, "20 ms filter", fc="white", ec=RED, fs=6.8)
-line([(4.25, 7.37), (4.25, 7.62)], c=RED, arrow=True)
-line([(3.65, 7.8), (3.45, 7.8)], c=RED, arrow=True)
-t(4.92, 7.82, "PP outside\nvalid window", 6.4, RED)
 box(3.4, 9.6, 2.2, 0.27, "Current-collapse comparator", fc="#FBE5D6", ec=RED, fs=6.8, weight="bold")
 line([(4.0, 9.45), (4.0, 9.6)], c=RED)
 t(5.7, 9.73, "I_OUT < 10 % of command > 5 ms (cmd > 2 A) → E308", 6.6, RED)
 line([(3.4, 9.73), (3.25, 9.73), (3.25, 8.47)], c=RED, arrow=True)
-t(1.05, 9.73, "> 150 V comparator · latch loss · watchdog", 6.6, RED)
+t(1.05, 9.73, "> 150 V comparator · watchdog", 6.6, RED)
 line([(2.95, 9.73), (3.1, 9.73), (3.1, 8.47)], c=RED, arrow=True)
 
-box(0.45, 5.3, 4.1, 1.15, "Application MCU: Annex EE state machine (adapted)\nCAN start on PP valid or first EV frame · permission =\nPP valid AND 503H latch AND 500H B1 b0 AND D1 passed\nfault-band error E301 · handshake timeout 6 s E305", fc="#EEF2F8", fs=7.1)
-line([(1.3, 6.75), (1.3, 6.45)], c=PUR, arrow=True)
+box(0.45, 5.3, 4.1, 1.15, "Application MCU: Annex EE state machine (adapted)\ndetection = first valid EV frame · permission =\n503H latch AND 500H B1 b0 AND D1 passed\nend of session: no EV frame 1.2 s, output off", fc="#EEF2F8", fs=7.1)
 box(5.05, 5.4, 2.1, 0.62, "Isolated CAN transceiver\nISO 11898-2 · 500 kbit/s", fc="#DEEAF6", ec=BLU, fs=7)
 line([(4.55, 5.71), (5.05, 5.71)], c=BLU)
 line([(7.15, 5.85), (CX0 + 0.55, PY[8])], c=BLU, lw=1.3); line([(7.15, 5.55), (CX0 + 0.55, PY[9])], c=BLU, lw=1.3)
-# removed CP circuit
-box(5.05, 6.17, 2.6, 0.4, "", fc="white", ec=GRY, ls="--", lw=1)
-t(6.35, 6.37, "CP-PS 11.6 V · RP 887 Ω · CP detection: REMOVED", 6.5, GRY, "center", st="italic")
-line([(7.65, 6.37), (CX0 + 0.55, PY[6])], c=GRY, ls=(0, (2, 2)), lw=1)
-line([(8.52, PY[6] - 0.08), (8.68, PY[6] + 0.08)], c=RED, lw=2, z=6); line([(8.52, PY[6] + 0.08), (8.68, PY[6] - 0.08)], c=RED, lw=2, z=6)
 
+# ---------------------------------------------------------------- scooter internals
 # ---------------------------------------------------------------- scooter internals
 SX = CX1
 line([(CX0 + 1.2, PY[1]), (12.0, PY[1])]); line([(CX0 + 1.2, PY[2]), (12.0, PY[2])])
 box(12.0, 8.55, 1.25, 0.9, "Battery\ncontactor\n(BMS)", fc="white", ec=GRN, fs=7.2, weight="bold")
 box(13.65, 8.55, 1.3, 0.9, "Battery\n36-96 V nom.", fc="#E2EFDA", ec=GRN, fs=7.2)
 line([(13.25, 9.25), (13.65, 9.25)]); line([(13.25, 8.75), (13.65, 8.75)])
-t(15.05, 9.0, "Opening the contactor\nunder load is the EV's\nlast-resort stop →\ncharger E308 ≤ 30 ms", 6.8, RED)
+t(15.05, 9.0, "Opens ≤ 20 ms after\nPP-Detect loss (IR-01,\nTBC-25) → charger sees\ncurrent collapse, E308", 6.8, RED)
 # PP detect
 box(12.0, 6.75, 2.0, 0.62, "PP-Detect source\n5 V ±5 % via 1 kΩ ±1 %", fc="white", ec=GRN, fs=7.1, weight="bold")
 line([(CX0 + 1.2, PY[7]), (11.6, PY[7]), (11.6, 7.06), (12.0, 7.06)], c=PUR, lw=1.4)
 line([(CX0 + 1.2, PY[5]), (11.3, PY[5]), (11.3, 7.75)], c=GRN, lw=1.6)
 t(11.25, 7.88, "chassis / PE", 6.6, GRN, "center")
-box(14.35, 6.75, 2.2, 0.62, "PP-Detect comparator →\nVCU starts CAN", fc="white", ec=GRN, fs=7.1)
+box(14.35, 6.7, 2.2, 0.72, "PP-Detect comparator →\nVCU starts CAN; on loss\nopens contactor ≤ 20 ms", fc="white", ec=GRN, fs=7.1)
 line([(14.0, 7.06), (14.35, 7.06)], c=GRN, arrow=True)
+line([(15.45, 7.42), (15.45, 8.3), (12.6, 8.3), (12.6, 8.55)], c=GRN, ls=(0, (3, 2)), arrow=True)
 # CP on EV side
-t(11.3, PY[6], "CP: EV must not require it\n(standard Type 7 EVs never\nenergised: E305, SAF-009)", 6.6, GRY, st="italic")
+t(11.3, PY[6], "CP: EV must not require it\n(standard Type 7 EV never starts\nCAN → never energised, SAF-009)", 6.6, GRY, st="italic")
 line([(CX0 + 1.2, PY[6]), (11.2, PY[6])], c=GRY, ls=(0, (2, 2)), lw=1)
 # CAN
 box(12.0, 5.35, 2.3, 0.62, "BMS / VCU CAN\nDraft V2 Annex FF (DBC unchanged)", fc="#DEEAF6", ec=BLU, fs=7)
 line([(CX0 + 1.2, PY[8]), (12.0, 5.8)], c=BLU, lw=1.3); line([(CX0 + 1.2, PY[9]), (12.0, 5.5)], c=BLU, lw=1.3)
-t(14.45, 5.66, "Stop paths without CP:\n500H B1 b3 stop · 1 s CAN timeout (E304)\n· battery contactor (E308)", 6.8, DK)
+t(14.45, 5.66, "Stop paths without CP / PP sense:\n500H B1 b3 stop · 1 s CAN timeout (E304)\n· battery contactor → current collapse (E308)", 6.8, DK)
 
-# ---------------------------------------------------------------- PP windows
-Y0 = 2.95
-t(0.25, 4.7, "PP sense voltage V(PP–PE): bands and margins (Calcs I)", 11, NAVY, w="bold")
-SEG = [(0.0, 0.30, 1.6, "Not connected\n< 0.30 V", "#E7E6E6", "State A"),
-       (0.30, 0.45, 1.25, "Fault\n(between bands)", "#FBE5D6", "E301"),
-       (0.45, 0.90, 3.6, "VALID 0.45-0.90 V", "#C6E0B4", "B1 … E1"),
-       (0.90, 2.0, 1.4, "Fault\n(between bands)", "#FBE5D6", "E301"),
-       (2.0, 5.3, 2.1, "Fault: > 2.0 V\nPP-R open", "#F8CBAD", "E301")]
-x = 0.4; XS = {}
-for lo, hi, w, lab, c, st in SEG:
-    ax.add_patch(Rectangle((x, Y0), w, 0.75, fc=c, ec="#595959", lw=0.8, zorder=2))
-    t(x + w / 2 + (0.75 if "VALID" in lab else 0), Y0 + (0.55 if "VALID" in lab else 0.375), lab, 7.4, DK, "center", w="bold" if "VALID" in lab else "normal")
-    t(x + w / 2, Y0 - 0.5, st, 6.8, GRY, "center", st="italic")
-    XS[(lo, hi)] = (x, w)
-    t(x, Y0 - 0.17, f"{lo:g} V", 7, DK, "center")
-    x += w
-t(x, Y0 - 0.17, "5.3 V", 7, DK, "center")
+# ---------------------------------------------------------------- withdrawal timeline (Calcs I)
+t(0.25, 4.7, "Connector pulled under load: what happens when (fast pull 1 m/s, Calcs I)", 11, NAVY, w="bold")
+X0, X1, TMAX = 2.6, 9.9, 40.0
+def xt(ms): return X0 + (ms + 5) / (TMAX + 5) * (X1 - X0)
+for ms in range(-5, 41, 5):
+    line([(xt(ms), 1.95), (xt(ms), 4.35)], c="#E6E6E6", lw=0.8, z=1)
+    t(xt(ms), 1.82, f"{ms}", 7, GRY, "center", va="top")
+line([(xt(0), 1.95), (xt(0), 4.35)], c=RED, lw=1, ls=(0, (3, 2)), z=2)
+t((X0 + X1) / 2, 1.55, "time from PP contact break (ms)", 7.4, GRY, "center", va="top")
+ROWS = [(4.1, "PP contact (seen by scooter)", [(-5, 0, GRN, "connected")], "PP breaks first (lead 2 mm)"),
+        (3.6, "DC pins", [(-5, 2, GRN, "")], "part at +2 ms: still under load → ARC"),
+        (3.1, "Scooter contactor (IR-01)", [(-5, 20, GRN, "closed")], "opens ≤ 20 ms (TBC-25)"),
+        (2.6, "Charger relays K1 / K2", [(-5, 25, NAVY, "closed")], "E308 ≤ 30 ms: too late to prevent the arc"),
+        (2.1, "Charger CAN", [(-5, 40, BLU, "running; 1.2 s without EV frame → state A")], "")]
+for y, lab, bars, note in ROWS:
+    t(X0 - 0.12, y, lab, 7.2, DK, "right", w="bold")
+    for a, b, c, txt in bars:
+        ax.add_patch(Rectangle((xt(a), y - 0.12), xt(b) - xt(a), 0.24, fc=c, ec="none", alpha=0.85, zorder=3))
+        if txt: t(xt(a) + 0.08, y, txt, 6.6, "white", va="center", w="bold")
+    if note:
+        end = max(b for _, b, _, _ in bars)
+        t(xt(end) + 0.1, y, note, 6.8, RED if ("ARC" in note or "late" in note) else DK)
+ax.add_patch(Rectangle((xt(2) - 0.05, 3.42), 0.1, 0.36, fc=RED, ec="none", zorder=4))
+t(0.4, 1.2, "Neither the scooter (≥ 15 ms) nor the charger (≤ 30 ms) can stop the current in the 2 ms between PP break and DC pin separation. Withdrawal under load "
+            "must therefore be\nprevented mechanically: the connector latch, driven by the scooter while 503H latch = 1 and the output is on (Calcs I check CHK_WD = NO, SYS-PRT-012/013).", 7.2, DK, va="top")
 
-
-def xv(v):
-    for (lo, hi), (x0, w) in XS.items():
-        if lo <= v <= hi: return x0 + (v - lo) / (hi - lo) * w
-
-
-for v, lab, c, dy in ((0.587, "0.587 V\nworst-case min", BLU, 0.95), (0.652, "0.652 V nominal", NAVY, 1.2), (0.721, "0.721 V\nworst-case max", BLU, 0.95)):
-    line([(xv(v), Y0 - 0.02), (xv(v), Y0 + dy)], c=c, lw=1.5 if "nominal" in lab else 1.1, z=4)
-    t(xv(v), Y0 + dy + 0.1, lab, 6.9, c, "center", va="bottom", w="bold" if "nominal" in lab else "normal")
-ax.add_patch(Rectangle((xv(0.587), Y0 + 0.08), xv(0.721) - xv(0.587), 0.12, fc=BLU, ec="none", alpha=0.35, zorder=3))
-line([(xv(4.745), Y0 - 0.02), (xv(4.745), Y0 + 0.95)], c=RED, lw=1.2, z=4)
-t(xv(4.745), Y0 + 1.05, "PP-R open ≥ 4.75 V", 6.9, RED, "center", va="bottom")
-t(xv(0.45) + 0.05, Y0 + 0.95, "margin\n0.137 V", 6.6, "#375623", "left", va="bottom")
-t(xv(0.90) - 0.05, Y0 + 0.95, "margin\n0.179 V", 6.6, "#375623", "right", va="bottom")
-t(0.4, 1.95, "Scale is piecewise linear inside each band. V_PP = 5 V × (PP-R || Z_in) / (1 kΩ + PP-R || Z_in); worst case with source ±5 %, 1 kΩ ±1 %, PP-R ±5 %.\n"
-            "Emergency: V_PP outside the valid window while energised → 20 ms filter → hardware path opens K1 / K2 within 30 ms in total (E302, SF-01). Thresholds ±0.02 V (SYS-CHG-022).", 7.2, DK, va="top")
 
 # ---------------------------------------------------------------- safety chain table
 TX = 10.95
-t(TX, 4.7, "Safety chain without CP", 11, NAVY, w="bold")
+t(TX, 4.7, "Safety chain without CP and PP sense", 11, NAVY, w="bold")
 rows = [("Trigger", "Detection", "Response", "Code / ref"),
-        ("PP leaves valid window", "HW window comp., 20 ms", "Relays open ≤ 30 ms (HW)", "E302 · SF-01"),
-        ("PP in fault band", "PP sense / firmware", "Error stop, start ≤ 100 ms", "E301 · CHG-006"),
-        ("Latch lost under load", "Latch sense (HW)", "Relays open ≤ 30 ms", "SF-02 · PRT-013"),
+        ("Pull under load (fast)", "Prevented by latch", "Latch holds (mechanical)", "PRT-012/013"),
+        ("Pull under load (latch defeated)", "Scooter PP-Detect", "EV contactor ≤ 20 ms", "IR-01 · TBC-25"),
         ("EV opens contactor under load", "Current-collapse comp.", "Relays open ≤ 30 ms (HW)", "E308 · SF-07"),
+        ("503H latch = 0 under load", "Firmware (CAN)", "Emergency stop", "SF-02 · PRT-013"),
         ("V_OUT > 150 V", "HW comparator", "Relays open ≤ 30 ms", "E205 · SF-03"),
         ("EV stop flag / CAN lost 1 s", "Firmware", "Normal / error ramp-down", "E304 · CHG-014/015"),
-        ("EV needs CP (standard EV)", "6 s handshake timer", "Never energised", "E305 · SAF-009"),
+        ("EV needs CP (standard EV)", "No EV frame", "Silent in A, never energised", "SAF-009"),
+        ("PE missing", "Not detected (open)", "Requirement kept", "TBC-29"),
         ("Controller hang", "HW watchdog", "Outputs off ≤ 100 ms", "SF-04")]
-cw = [1.95, 1.45, 1.65, 1.15]; rh = 0.27
+cw = [2.0, 1.4, 1.6, 1.15]; rh = 0.27
 yy = 4.3
 for i, r in enumerate(rows):
     xx = TX
@@ -191,10 +172,11 @@ for i, r in enumerate(rows):
     elif i % 2 == 0:
         ax.add_patch(Rectangle((TX - 0.05, yy - rh / 2), sum(cw) + 0.1, rh, fc="#F2F2F2", ec="none", zorder=1))
     for j, v in enumerate(r):
-        t(xx, yy, v, 6.9, "white" if i == 0 else (RED if (j == 2 and "HW" in v) else DK), w="bold" if i == 0 or j == 0 else "normal")
+        t(xx, yy, v, 6.8, "white" if i == 0 else (RED if (j == 2 and "HW" in v) or v.startswith("Not detected") else DK), w="bold" if i == 0 or j == 0 else "normal")
         xx += cw[j]
     yy -= rh
-t(TX, yy - 0.05, "Residual: no hard-wired EV permission or stop (H-14, residual Serious; acceptance TBC-27).", 6.9, RED, va="top", st="italic")
+t(TX, yy - 0.05, "Residual: no hard-wired EV permission or stop (H-14, acceptance TBC-27);\nscooter response IR-01 to be confirmed (TBC-25); module V/I (TBC-28); PE check (TBC-29).", 6.8, RED, va="top", st="italic")
+
 
 fig.savefig(OUT, dpi=140, facecolor="white", bbox_inches="tight", pad_inches=0.15)
 from PIL import Image, ImageChops

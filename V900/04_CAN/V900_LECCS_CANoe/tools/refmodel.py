@@ -21,16 +21,10 @@ RAMP_UP, RAMP_DN, RAMP_ERR = 20.0, 100.0, 200.0   # A/s (SYS-DCO-010/011/012)
 T_HANDSHAKE, T_AUTH, T_CANTO = 6000, 60000, 1000  # ms (EE.3.2, FF.1)
 T_AUTH_PROC, T_SCT, T_ADV_MIN = 300, 2000, 20000  # ms; advertised current changes at most every 20 s (EE.5)
 V_UNLATCH = 10.0                                    # V, connector voltage below which unlatching is safe
-# V900: PP-only detection, no control pilot (deviation D-01); SOR Calcs I, SYS-CHG-021/022, SSR-CTL-002, SYS-PRT-018
-VPP_VALID, VPP_OPEN = 0.652, 4.745                  # V: scooter PP-Detect 5 V via 1 kOhm into PP-R 150 Ohm || 1 MOhm; PP-R open
-PP_NC, PP_VALID, PP_FAULT = 0, 1, 2
-T_PP_CLASS, T_PP_EM, T_PP_UNPLUG, T_COLLAPSE = 10, 20, 100, 5   # ms: classification debounce, HW emergency filter, end of session, current collapse
-T_DC_BREAK = 30                                     # ms: on withdrawal the DC contacts part this long after PP (PP is first-break)
-
-def pp_class(v):
-    if v < 0.30: return PP_NC
-    if 0.45 <= v <= 0.90: return PP_VALID
-    return PP_FAULT
+# V900: CAN-only detection - no control pilot (deviation D-01) and no PP sense in the charger; SYS-CHG-009/022, SYS-PRT-018
+T_COLLAPSE = 5                                      # ms: current-collapse detector (I < 10 % of setpoint)
+T_NOEV = 1200                                       # ms: no EV frame with output off -> session over, back to A (SYS-CHG-022)
+T_EV_OPEN = 20                                      # ms: IR-01, scooter opens its contactor this long after losing PP
 PAIRED = ["MD9SMLT7DPR000001", "MYHABEKD14P012345"]
 VINS = ["MD9SMLT7DPR000001", "MD9SMLT7DPR777777", ""]
 EVSE_ID, EVSE_PROT = "V900SN0000000123", "IS17017-31V2DC09"
@@ -68,7 +62,7 @@ class Env(dict):
         super().__init__(EnvEV_Plugged=0, EnvEV_PackType=0, EnvEV_SoCStart=20, EnvEV_VINSelect=0, EnvEV_UserStop=0, EnvEV_Fault=0,
                          EnvEV_TimeScale=30, EnvEV_SoC=0.0, EnvEV_BattVoltage=0.0, EnvEVSE_AnyVehicle=0, EnvEVSE_Approve=0,
                          EnvEVSE_UserStop=0, EnvEVSE_SupplyV=230, EnvEVSE_AmbientC=25, EnvEVSE_Fault=0, EnvEVSE_State=0,
-                         EnvEVSE_ErrorCode=0, EnvEVSE_PP_V=0.0, EnvEVSE_PPState=0, EnvEV_Contactor=0, EnvEVSE_OutV=0.0, EnvEVSE_OutI=0.0, EnvEVSE_OutP=0.0, EnvEVSE_EnergyWh=0.0)
+                         EnvEVSE_ErrorCode=0, EnvEV_Contactor=0, EnvEVSE_OutV=0.0, EnvEVSE_OutI=0.0, EnvEVSE_OutP=0.0, EnvEVSE_EnergyWh=0.0)
         self.update(kw)
 
 class Bus:
@@ -86,7 +80,7 @@ class Bus:
 class EVSE:
     def __init__(self, bus, env):
         self.bus, self.env = bus, env
-        self.ppRaw, self.ppState, self.tPPRaw, self.tPPBad, self.lastRx = PP_NC, PP_NC, 0, -1, -1000000
+        self.lastRx = -1000000
         self.reset()
 
     def reset(self):
@@ -142,12 +136,6 @@ class EVSE:
         self.env["EnvEVSE_ErrorCode"] = code
         self.set_state(t, ESTOP)
 
-    def pp_voltage(self):
-        e = self.env
-        if not e["EnvEV_Plugged"]: return 0.0
-        if e["EnvEVSE_Fault"] == 6: return VPP_OPEN
-        return VPP_VALID
-
     def power_limit(self):
         e = self.env
         vs, ta = e["EnvEVSE_SupplyV"], e["EnvEVSE_AmbientC"]
@@ -163,29 +151,16 @@ class EVSE:
     # ---------------------------------------------------------- 4 ms tick
     def tick(self, t):
         e = self.env; dt = TICK / 1000.0
-        # ---- PP sense (V900: no control pilot)
-        vpp = self.pp_voltage(); raw = pp_class(vpp)
-        if raw != self.ppRaw: self.ppRaw, self.tPPRaw = raw, t
-        if raw != self.ppState and t - self.tPPRaw >= T_PP_CLASS: self.ppState = raw
-        e["EnvEVSE_PP_V"], e["EnvEVSE_PPState"] = vpp, self.ppState
-        # hardware emergency path: PP outside the valid window while energised (20 ms filter, relays open <= 30 ms)
-        if self.relays and raw != PP_VALID:
-            if self.tPPBad < 0: self.tPPBad = t
-            if t - self.tPPBad >= T_PP_EM: self.emergency(t, 302)
-        else: self.tPPBad = -1
-        if self.ppState == PP_NC and self.state != A and t - self.tPPRaw >= T_PP_UNPLUG and t - self.lastRx > 200:
-            keep = self.err == 302
-            self.reset(); self.set_state(t, A); e["EnvEVSE_ErrorCode"] = 302 if keep else 0
+        # ---- V900: no CP, no PP sense. Detection = first EV frame; end of session = CAN silence with the output off
+        if self.state != A and not self.relays and t - self.lastRx > T_NOEV:
+            keep = self.err
+            self.reset(); self.set_state(t, A); e["EnvEVSE_ErrorCode"] = keep
         if self.state == A:
-            if self.ppState == PP_VALID or self.rxInA:
+            if self.rxInA:
                 self.reset(); self.set_state(t, B1); self.tB1 = t; e["EnvEVSE_ErrorCode"] = 0
                 self.waitAuth = 0 if e["EnvEVSE_AnyVehicle"] else 1
-            elif self.ppState == PP_FAULT:
-                self.reset(); self.fail(t, 301)
             else:
                 self.outputs(); return
-        if self.ppState == PP_FAULT and not self.relays and self.state not in (ESTOP, EHOLD):
-            self.fail(t, 301)
         st = self.state
         # ---- supervision (states with an EV session)
         if B2 <= st <= DSTOP:
@@ -237,7 +212,7 @@ class EVSE:
                 self.auth, self.authFailed, self.err = 1, 1, 603; e["EnvEVSE_ErrorCode"] = 603
                 self.set_state(t, B1)
         elif st == B3:
-            if self.g("EV_ConnectorLatchStatus") and self.g("EV_ChargingEnabled") and self.ppState == PP_VALID:
+            if self.g("EV_ConnectorLatchStatus") and self.g("EV_ChargingEnabled"):
                 self.safe = 0; self.set_state(t, SCT)
         elif st == SCT:
             f = e["EnvEVSE_Fault"]
@@ -251,7 +226,7 @@ class EVSE:
                 self.set_state(t, DSTOP)
             elif self.g("EV_ReqDCCurrent") > 0 and vb < 6553.0:
                 self.vOut += max(-100 * dt, min(100 * dt, vb - self.vOut))      # match the battery voltage at 100 V/s
-                if abs(self.vOut - vb) < 2.0 and self.ppState == PP_VALID: self.relays, self.status = 1, 1; self.set_state(t, CHG)
+                if abs(self.vOut - vb) < 2.0: self.relays, self.status = 1, 1; self.set_state(t, CHG)
         elif st == CHG:
             if not self.g("EV_ChargingEnabled") or self.g("EV_ChargingStopControl"):
                 self.set_state(t, DSTOP)
@@ -368,7 +343,7 @@ class EV:
         e = self.env; dt = TICK / 1000.0
         if not e["EnvEV_Plugged"] or e["EnvEVSE_Fault"] == 6:      # scooter PP-Detect: unplugged, or PP-R open reads as not connected
             if self.phase != P_OFF: self.phase, self.tUnplug = P_OFF, t
-            dc = self.contactor and t - self.tUnplug < T_DC_BREAK     # PP is the first-break contact: DC pins part 30 ms later
+            dc = self.contactor and t - self.tUnplug < T_EV_OPEN      # IR-01: scooter opens its contactor 20 ms after losing PP
             if not dc: self.contactor = 0; e["EnvEV_BattVoltage"] = 0.0
             e["EnvEV_Contactor"] = 1 if dc else 0
             return
@@ -464,12 +439,12 @@ def run(duration_s, actions, **env_kw):
         while ai < len(acts) and acts[ai][0] <= t:
             env[acts[ai][1]] = acts[ai][2]; ai += 1
         ev.tick(t); evse.tick(t)
-        cur = (env["EnvEVSE_State"], env["EnvEVSE_ErrorCode"], env["EnvEVSE_OutI"] == 0, env["EnvEVSE_PPState"])
+        cur = (env["EnvEVSE_State"], env["EnvEVSE_ErrorCode"], env["EnvEVSE_OutI"] == 0, 0)
         if cur != last: events.append(dict(t=t, st=cur[0], err=cur[1], i0=cur[2], pps=cur[3])); last = cur
         if t % 100 == 0:
             log.append(dict(t=t / 1000, st=env["EnvEVSE_State"], ph=ev.phase, v=env["EnvEVSE_OutV"], i=env["EnvEVSE_OutI"], p=env["EnvEVSE_OutP"],
                             soc=env["EnvEV_SoC"], req=ev.reqI if ev.phase else 0, adv=evse.iAdv, pmax=evse.pMax, auth=evse.auth, err=env["EnvEVSE_ErrorCode"],
-                            pp=env["EnvEVSE_PP_V"], pps=env["EnvEVSE_PPState"], wh=env["EnvEVSE_EnergyWh"]))
+                            wh=env["EnvEVSE_EnergyWh"]))
     env["_events"] = events
     return bus.frames, log, env
 

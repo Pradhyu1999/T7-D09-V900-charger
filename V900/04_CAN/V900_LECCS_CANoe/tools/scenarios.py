@@ -28,13 +28,13 @@ SCEN = [
      [(500, "EnvEV_Plugged", 1)], dict(EnvEV_Fault=3)),
     ("S8_ShortCircuitTestFail", "Short-circuit test on the DC cable fails (E207): error shutdown before energy transfer", 20,
      [(500, "EnvEV_Plugged", 1)], dict(EnvEVSE_Fault=2)),
-    ("S9_Unplug_Under_Load", "Connector pulled at 25 s while charging: PP leaves the valid window, emergency stop E302 within 30 ms, then state A", 30,
+    ("S9_Unplug_Under_Load", "Connector pulled at 25 s while charging: the scooter opens its contactor (IR-01), the charger stops on the current collapse (E308), back to A on CAN silence", 30,
      [(500, "EnvEV_Plugged", 1), (25000, "EnvEV_Plugged", 0)], dict()),
-    ("S10_PP_R_Open", "PP-R open in the cable (V_PP about 4.75 V): PP fault band, E301, scooter stays silent, no energy transfer", 6,
+    ("S10_PP_R_Open", "PP-R open in the cable: the scooter's PP-Detect reads 'not connected', it never starts CAN; the charger stays silent in A", 6,
      [(500, "EnvEV_Plugged", 1)], dict(EnvEVSE_Fault=6)),
     ("S11_EV_Contactor_Opens", "Scooter opens its battery contactor under load at 30 s without a CAN stop: current collapse, emergency E308 within 30 ms", 35,
      [(500, "EnvEV_Plugged", 1), (30000, "EnvEV_Fault", 4)], dict()),
-    ("S12_Standard_EV_Needs_CP", "Standard Type 7 EV that waits for CP never starts CAN: handshake timeout E305 after 6 s, never energised", 9,
+    ("S12_Standard_EV_Needs_CP", "Standard Type 7 EV that waits for CP never starts CAN: the charger stays silent in A and never energises", 9,
      [(500, "EnvEV_Plugged", 1)], dict(EnvEV_Fault=5)),
 ]
 
@@ -125,29 +125,26 @@ def check(name, frames, log, env):
     ev = env["_events"]
     def ev_first(after, cond):
         return next((x["t"] for x in ev if x["t"] >= after and cond(x)), None)
-    # V900 rule for every scenario: relays never close without PP valid
-    if tStat:
-        pps = [x for x in ev if x["t"] <= tStat][-1]["pps"]
-        ok(pps == M.PP_VALID, f"PP valid when energy transfer started (PP state {pps})")
+    # V900 rule for every scenario: the charger transmits nothing before the first EV frame
+    if 0x508 in ts and 0x500 in ts:
+        ok(min(ts[0x508]) >= min(ts[0x500]), f"Charger silent until the first EV frame (first 500H {min(ts[0x500]):.0f} ms, first 508H {min(ts[0x508]):.0f} ms)")
     if name.startswith("S9"):
         tU = 25000
-        tE = ev_first(tU, lambda x: x["err"] == 302); tI = ev_first(tU, lambda x: x["i0"]); tA = ev_first(tU, lambda x: x["st"] == M.A)
-        ok(tE is not None and tI is not None and tI - tU <= 30, f"PP-loss emergency E302 at +{tE - tU} ms, current 0 A at +{tI - tU} ms (limit 30 ms)")
-        ok(tA is not None and env["EnvEVSE_ErrorCode"] == 302, f"State A at +{tA - tU} ms, code E302 kept for the user")
+        tI = ev_first(tU, lambda x: x["i0"]); tE = ev_first(tU, lambda x: x["err"] == 308); tA = ev_first(tU, lambda x: x["st"] == M.A)
+        ok(tI is not None and tI - tU <= 30, f"Current 0 A at +{tI - tU} ms after unplug (scooter contactor, IR-01; limit 30 ms)")
+        ok(tE is not None and tE - tU <= 40, f"Charger current-collapse emergency E308 at +{tE - tU} ms")
+        ok(tA is not None and 1000 <= tA - tU <= 1500 and env["EnvEVSE_ErrorCode"] == 308, f"Back to A at +{tA - tU} ms on CAN silence (1.2 s after the last EV frame), code E308 kept for the user")
     if name.startswith("S10"):
-        tE = ev_first(500, lambda x: x["err"] == 301)
-        ok(tE is not None and tE - 500 <= 100, f"PP fault band detected: E301 {tE - 500} ms after plug-in (limit 100 ms)")
-        ok(0x500 not in ts and tStat is None and imax == 0, "Scooter silent (its PP-Detect reads PP-R open), no energy transfer")
-        ok(max(r["pp"] for r in log) > 2.0 and log[-1]["pps"] == M.PP_FAULT, f"V_PP {max(r['pp'] for r in log):.2f} V, PP state Fault")
+        ok(0x500 not in ts and 0x508 not in ts and tStat is None and imax == 0 and log[-1]["st"] == M.A,
+           "Scooter silent (its PP-Detect reads PP-R open), charger silent in A, no energy transfer")
     if name.startswith("S11"):
         tF = 30000
-        tE = ev_first(tF, lambda x: x["err"] == 308); tI = ev_first(tF, lambda x: x["i0"])
+        tE = ev_first(tF, lambda x: x["err"] == 308)
         ok(tE is not None and tE - tF <= 30, f"Current collapse: emergency E308 {tE - tF} ms after the contactor opened (limit 30 ms)")
         ok(first(sig, "SE_ChargingSysError", 1, tF) is not None and log[-1]["st"] in (M.ESTOP, M.EHOLD), f"508H ChargingSysError set; final state {M.STATE_NAME[log[-1]['st']]}")
     if name.startswith("S12"):
-        tB1 = ev_first(500, lambda x: x["st"] == M.B1); tE = ev_first(500, lambda x: x["err"] == 305)
-        ok(tB1 is not None and tE is not None and 6000 <= tE - tB1 <= 6100, f"Handshake timeout E305 {(tE - tB1) / 1000:.2f} s after B1 (PP valid)")
-        ok(0x500 not in ts and tStat is None and imax == 0 and first(sig, "SE_Ready", 1) is None, "EV never sends, Ready never set, never energised (SAF-009)")
+        ok(0x500 not in ts and 0x508 not in ts and tStat is None and imax == 0 and all(r["st"] == M.A for r in log),
+           "EV never sends, charger stays silent in A for 9 s, never energised (SAF-009)")
     return R
 
 summary = {}
