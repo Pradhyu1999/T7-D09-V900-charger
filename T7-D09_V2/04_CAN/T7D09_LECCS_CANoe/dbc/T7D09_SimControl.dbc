@@ -33,7 +33,7 @@ NS_ :
 
 BS_:
 
-BU_: EV EVSE
+BU_:
 
 
 EV_ EnvEV_Plugged: 0 [0|1] "" 0 1 DUMMY_NODE_VECTOR0 Vector__XXX;
@@ -83,10 +83,10 @@ CM_ EV_ EnvEVSE_OutI "DC output current (output).";
 CM_ EV_ EnvEVSE_OutP "DC output power (output).";
 CM_ EV_ EnvEVSE_EnergyWh "Energy delivered in this session (output).";
 BA_DEF_  "BusType" STRING ;
-BA_DEF_DEF_  "BusType" "CAN";
-BA_ "BusType" "CAN";
 BA_DEF_  "DBName" STRING ;
+BA_DEF_DEF_  "BusType" "CAN";
 BA_DEF_DEF_  "DBName" "";
+BA_ "BusType" "CAN";
 BA_ "DBName" "T7D09_SimControl";
 VAL_ EnvEV_Plugged 1 "Plugged" 0 "Unplugged" ;
 VAL_ EnvEV_PackType 1 "NMC_20S_72V_50Ah" 0 "LFP_16S_51V2_50Ah" ;

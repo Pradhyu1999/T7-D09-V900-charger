@@ -23,7 +23,7 @@ for c in range(32, 127):
     ASCII[c] = {32: "SPACE", 34: "QUOTE", 92: "BACKSLASH"}.get(c, chr(c))
 
 def header(nodes):
-    L = ['VERSION "LECCS-V900-1.0"', "", "", "NS_ :"] + ["\t" + n for n in NS] + ["", "BS_:", "", "BU_: " + " ".join(nodes), "", ""]
+    L = ['VERSION "LECCS-V900-1.0"', "", "", "NS_ :"] + ["\t" + n for n in NS] + ["", "BS_:", "", "BU_:" + "".join(" " + n for n in nodes), "", ""]
     return L
 
 def write_protocol(path):
@@ -125,14 +125,17 @@ ENV = [
 ]
 
 def write_control(path):
-    L = header(["EV", "EVSE"])
+    L = header([])                      # no nodes: the protocol DBC owns EV / EVSE (avoids duplicate nodes in CANoe)
     for i, (n, t, mn, mx, u, init, c, v) in enumerate(ENV, 1):
         L.append(f'EV_ {n}: {t} [{num(mn)}|{num(mx)}] "{u}" {num(init)} {i} DUMMY_NODE_VECTOR0 Vector__XXX;')
     L.append("")
     L.append('CM_ "V900 CANoe simulation controls and outputs (environment variables). Load together with LECCS_IS17017-31_V2_V900.dbc.";')
     for n, t, mn, mx, u, init, c, v in ENV:
         L.append(f'CM_ EV_ {n} "{esc(c)}";')
-    L += ['BA_DEF_  "BusType" STRING ;', 'BA_DEF_DEF_  "BusType" "CAN";', 'BA_ "BusType" "CAN";', 'BA_DEF_  "DBName" STRING ;', 'BA_DEF_DEF_  "DBName" "";', 'BA_ "DBName" "V900_SimControl";']
+    # Vector order: all BA_DEF_, then all BA_DEF_DEF_, then all BA_ (CANoe refuses interleaved attribute sections)
+    L += ['BA_DEF_  "BusType" STRING ;', 'BA_DEF_  "DBName" STRING ;',
+          'BA_DEF_DEF_  "BusType" "CAN";', 'BA_DEF_DEF_  "DBName" "";',
+          'BA_ "BusType" "CAN";', 'BA_ "DBName" "V900_SimControl";']
     for n, t, mn, mx, u, init, c, v in ENV:
         if v:
             L.append(f"VAL_ {n} " + " ".join(f'{k} "{esc(x)}"' for k, x in sorted(v.items(), reverse=True)) + " ;")
