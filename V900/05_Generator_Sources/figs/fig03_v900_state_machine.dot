@@ -1,0 +1,77 @@
+digraph SM {
+  graph [fontname="Liberation Sans", fontsize=11, rankdir=TB, newrank=true, compound=true, splines=true,
+         nodesep=0.6, ranksep=0.55, pad=0.4, bgcolor="white", labelloc=t, labeljust=l,
+         label=<<font point-size="20" color="#1F3864"><b>Fig. 3-V900 - Charger state machine without control pilot (PP-only)</b></font><br align="left"/><font point-size="11" color="#595959">V900 900 W DC-only charger · Draft IS 17017-31 V2 Annex EE adapted (deviation D-01) · SE-SOR-V900-001 Rev A · StateMachine sheet, SYS-CHG-004…023, PRT-018, SAF-009 · Fig. 3-V900 Rev A</font><br align="left"/> >];
+  node  [fontname="Liberation Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#EEF2F8", color="#1F3864", penwidth=1.3, margin="0.15,0.07"];
+  edge  [fontname="Liberation Sans", fontsize=8.5, color="#404040", fontcolor="#262626", arrowsize=0.7, penwidth=1.0];
+
+  start [shape=circle, label="", width=0.22, style=filled, fillcolor="#1F3864", color="#1F3864"];
+
+  A    [label=<<b>A</b><br/>EV not connected<br/><font point-size="8" color="#595959">V_PP &lt; 0.30 V · CAN silent · relays open · ring green (dim)</font>>, penwidth=2];
+  UNAV [label=<<b>UNAV</b><br/>Unavailable<br/><font point-size="8" color="#595959">self-test fail · PE absent · FW update · disabled</font>>, fillcolor="#E7E6E6", color="#7F7F7F"];
+
+  subgraph cluster_B {
+    label=<<b>Connection, handshake &amp; authentication</b>  <font point-size="9">(PP valid 0.45–0.90 V required · ring: breathing blue)</font>>; fontsize=11; style="rounded,dashed"; color="#1F3864"; fontcolor="#1F3864"; margin=14;
+    B1 [label=<<b>B1</b> Detection<br/><font point-size="8">start CAN Tx 508H / 509H / 510H / 50AH (100 ms), 584H–587H (1 s)</font>>, fillcolor="#DCE6F2"];
+    B2 [label=<<b>B2</b> Handshake<br/><font point-size="8">500H / 501H / 503H / 505H · DC mode · protocol 1 · V_lim ≤ 120 V</font>>, fillcolor="#DCE6F2"];
+    AU [label=<<b>B2</b> VIN authentication<br/><font point-size="8">588H–58AH · paired VIN ≤ 300 ms or owner approval · 508H b4–6</font>>, fillcolor="#E4DFEC", color="#7030A0"];
+    B3 [label=<<b>B3</b> Latching<br/><font point-size="8">503H B0 b1 latch = 1 + latch sense</font>>, fillcolor="#DCE6F2"];
+    B4 [label=<<b>B4</b> Waiting for permission<br/><font point-size="8">500H B1 b0 enabled = 1 with PP valid (no CP permission)<br/>ready = 0 while a schedule is pending (ring cyan)</font>>, fillcolor="#DCE6F2"];
+  }
+
+  subgraph cluster_D {
+    label=<<b>DC energy transfer - electrically separated</b>  <font point-size="9">(PP window + current-collapse supervision active)</font>>; fontsize=11; style="rounded,dashed"; color="#548235"; fontcolor="#375623"; margin=14;
+    D1 [label=<<b>D1</b> Short-circuit &amp; insulation test<br/><font point-size="8">R3 = 1000 Ω → 3–15 V · polarity · R_iso &gt; 100 Ω/V · ≥ 2 s</font>>, fillcolor="#E2EFDA", color="#548235"];
+    D2 [label=<<b>D2</b> Energy transfer initiation<br/><font point-size="8">ready = 1 · match 505H voltage · close DC+ / DC− relays (PP valid)</font>>, fillcolor="#E2EFDA", color="#548235"];
+    D3 [label=<<b>D3</b> Energy transfer<br/><font point-size="8">ring: blue chase · ≤ 20 A · ≤ 900 W · 509H live V/I</font>>, fillcolor="#C6E0B4", color="#375623", penwidth=2];
+    D4 [label=<<b>D4</b> Termination<br/><font point-size="8">ramp per Table 11 · open at I &lt; 1 A · discharge ≤ 60 V</font>>, fillcolor="#FFF2CC", color="#BF9000"];
+  }
+
+  E1 [label=<<b>E1</b> De-initialisation<br/><font point-size="8">50AH safe-to-unlatch = 1 · store record · unlatch<br/>ring: steady green (bright) = complete</font>>, fillcolor="#FFF2CC", color="#BF9000"];
+  E3 [label=<<b>E3</b> Error monitoring / emergency<br/><font point-size="8">outputs off · 508H ChargingSysError · log · ring: red blink code</font>>, fillcolor="#FCE4D6", color="#C55A11"];
+  E2 [label=<<b>E2</b> Permission reset<br/><font point-size="8">abort before energisation<br/>record reason · red blink code</font>>, fillcolor="#FFF2CC", color="#BF9000"];
+
+  FAULT [label=<<b>FAULT-LOCK</b><br/>Fault lock-out<br/><font point-size="8">relay weld · repeated watchdog · repeated insulation trip<br/>outputs locked off · app alert · service reset → A</font>>, fillcolor="#F8CBAD", color="#C00000", penwidth=2];
+
+  note [shape=note, style=filled, fillcolor="#FFFFFF", color="#7F7F7F", fontsize=8.5,
+        label=<<b>V900: no control pilot</b> (deviation D-01). Detection = PP sense (V_PP 0.652 V nominal, valid 0.45–0.90 V) or the first EV frame; permission = PP valid + latch + 500H enable.<br align="left"/><b>Emergency triggers - from any energised state (D2–D4)</b>, hardware safety path, relays open ≤ 30 ms:<br align="left"/>• PP outside 0.45–0.90 V (20 ms filter, E302) · EV contactor opened under load: I &lt; 10 % of command for 5 ms (E308) · unlatch under load · V_OUT &gt; 150 V (E205) · reverse current · aux rail fail<br align="left"/><b>Error triggers</b>: PP fault band &gt; 2.0 V or between bands (E301) · CAN timeout 1000 ms (E304) · EV error flag (E307) · V &gt; target + 1 % for 1 s · over-temperature · supply UV / OV<br align="left"/><b>Normal stop</b>: EV stop flag (500H B1 b3) · charger button / app (I601) · schedule end. The EV has no hard-wired stop (H-14).<br align="left"/><b>Standard Type 7 EV that needs CP</b>: never sends CAN → B1 times out after 6 s (E305), never energised (SAF-009).<br align="left"/><b>Line legend</b>: solid = normal transition · <font color="#C00000">red dashed = fault / abort</font> · grey dashed = retry / service<br align="left"/>>];
+
+  start -> A [label=" power-up\n self-test OK"];
+  A  -> B1 [label=" PP valid (10 ms)\n or first EV frame", penwidth=1.6];
+  B1 -> B2 [label=" first valid\n EV frame"];
+  B2 -> AU [label=" compatible\n wait-for-auth = 1"];
+  B2 -> B3 [label=" compatible,\n 'any vehicle' mode"];
+  AU -> B3 [label=" auth success\n (b4–6 = 2)"];
+  B3 -> B4 [label=" latch verified"];
+  B4 -> D1 [label=" enabled + PP valid\n + schedule due", penwidth=1.6, color="#548235", fontcolor="#375623"];
+  D1 -> D2 [label=" all tests pass"];
+  D2 -> D3 [label=" relays closed\n ≤ 100 ms"];
+  D3 -> D3 [label=" follow I_req / V_target\n derate ≤ 1 change / 20 s", color="#548235"];
+  D3 -> D4 [label=" EV / user stop (normal)\n error / emergency"];
+  D4 -> E1 [label=" I < 1 A, V ≤ 60 V,\n no weld"];
+  E1 -> A  [label=" PP not connected\n 100 ms (unplugged)", penwidth=1.6];
+  E3 -> E1 [label=" cause cleared +\n safe to unlatch"];
+
+  edge [color="#C00000", fontcolor="#C00000", style=dashed];
+  A  -> E3 [label=" PP fault band\n (E301)"];
+  B1 -> E2 [label=" no handshake in 6 s (E305)\n incl. standard EV needing CP"];
+  B2 -> E2 [label=" AC requested / V_lim > 120 V\n unknown protocol (E306)"];
+  AU -> B1 [label=" no success in 60 s\n (I603)", constraint=false];
+  B3 -> E2 [label=" latch fail (E303)"];
+  B4 -> E3 [label=" PP fault (E301)"];
+  D1 -> E3 [label=" fail (E207 / E208 / E211)"];
+  D2 -> E3 [label=" feedback fail (E212)"];
+  D3 -> E3 [label=" PP loss (E302) · current\n collapse (E308): HW ≤ 30 ms"];
+  D4 -> FAULT [label=" weld (E212)"];
+  E3 -> FAULT [label=" persistent fault"];
+
+  edge [color="#7F7F7F", fontcolor="#595959", style=dashed];
+  E2 -> A  [label=" PP not connected"];
+  E2 -> B1 [label=" auto-retry ≤ 3", constraint=false];
+  UNAV -> A [dir=both, label=" A → UNAV: self-test fail / PE absent\n UNAV → A: cause cleared"];
+
+  {rank=same; UNAV; A}
+  {rank=same; B2; E2}
+  {rank=same; D3; E3}
+  E1 -> note [style=invis];
+}

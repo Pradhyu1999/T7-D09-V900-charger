@@ -24,9 +24,10 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 | `00_Change_Impact` | **v900_delta.py**: the file that defines every change against T7-D09 V2 (V-01…V-73). **V900-CIA-001**: the change impact workbook (register with old and new text, requirement detail, ripple to tests / safety / DFMEA, deviations, affected documents, unchanged items, open items) |
 | `01_Requirements` | SOR (SE-SOR-V900-001) and SyRS (SE-SyRS-V900-001), generated from the V2 sources plus the delta |
 | `02_Verification` | DVP&R, EVT plan, DVT plan, DFMEA for V900 |
-| `03_Figures` | Fig. 11-V900 (system flow with CAN IDs, no CP) and Fig. 12-V900 (PP-only interface, voltage windows, safety chain) |
+| `03_Figures` | Fig. 3-V900 (charger state machine, PP-only), Fig. 11-V900 (system flow with CAN IDs, no CP) and Fig. 12-V900 (PP-only interface, voltage windows, safety chain) |
 | `04_CAN` | Protocol DBC (frames and signals identical to V2) and the V900 CANoe package: PP-based charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots |
 | `05_Generator_Sources` | Python sources that rebuild the V900 set from the V2 sources and the delta |
+| `06_Simulator` | Interactive CAN session simulator for V900 (PP sense in place of CP), a single offline HTML file |
 
 ## Key differences in V900
 
@@ -45,7 +46,7 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 ## Not in this zip
 
 - **T7-D09 SyRS shared doc:** an online document. The V2 SyRS workbook holds the same content.
-- **V2 figures 01-10:** V900 has not redrawn them yet. Change impact rows V-69 and V-70 track these redraws and the V900 mode of the interactive simulator.
+- **V2 figures 01-02 and 04-10:** V900 has not redrawn them yet (change impact row V-69). Fig. 3 and the simulator are done for V900.
 
 ## Status
 
