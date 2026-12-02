@@ -49,6 +49,14 @@ for f in sys.argv[3:]:
     decl |= set(msgvars) | set(re.findall(r"msTimer\s+(\w+)", code_ns))
     funcs = set(re.findall(r"^\s*(?:void|int|long|float|double|dword|testcase)\s+(\w+)\s*\(", code_ns, flags=re.M))
     decl |= funcs
+    # CAPL reserved words and selectors cannot be used as names (e.g. 'raw' -> parse error in CANoe)
+    RESERVED = set("""raw raw64 phys this message msTimer timer byte word dword qword int64 char int long float double struct enum
+    signal sysvar envvar testcase testfunction variables includes on case switch break continue default do const export
+    key start preStart stopMeasurement errorFrame busOff time dlc rtr linFrame diagRequest diagResponse
+    pg frFrame ethernetPacket""".split())
+    TYPES = {"byte", "word", "dword", "qword", "int64", "char", "int", "long", "float", "double"}   # parser artefacts of parameter lists
+    for v in sorted((decl - TYPES) & RESERVED):
+        err(f"'{v}' is a CAPL reserved word or selector and cannot be used as a name")
     for tok in set(re.findall(r"\b([A-Za-z_]\w*)\b", code_ns)):
         if tok in KW or tok in decl or tok in allsig or tok in envs or tok in sigs: continue
         if tok in ("EnvEV", "EnvEVSE") or tok[0].isupper() and tok in ("ST_A",): continue

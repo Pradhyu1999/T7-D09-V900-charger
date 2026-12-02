@@ -307,7 +307,7 @@ int ppClass(float v)
 // available output power from mains voltage and ambient temperature (SOR Calcs B and E)''')
 patch(E, '''  float dt, vs, ta, vb, vlim, vref, iNow, up, dn;
   int   plugged, st, bad, fault, approve, uStop;''', '''  float dt, vs, ta, vb, vlim, vref, iNow, up, dn, vpp;
-  int   st, bad, fault, approve, uStop, raw, keep;''')
+  int   st, bad, fault, approve, uStop, ppNow, keepCode;''')
 patch(E, '''  plugged = getValue(EnvEV_Plugged);
 
   if (!plugged)                                        // CP / PP lost: emergency stop, back to A
@@ -322,12 +322,12 @@ patch(E, '''  plugged = getValue(EnvEV_Plugged);
     if (getValue(EnvEVSE_AnyVehicle) == 1) gWaitAuth = 0; else gWaitAuth = 1;
   }''', '''  // ---------------- PP sense (V900: no control pilot)
   vpp = ppVoltage();
-  raw = ppClass(vpp);
-  if (raw != gPPRaw) { gPPRaw = raw; gTPPRaw = t; }
-  if (raw != gPPState && t - gTPPRaw >= T_PP_CLASS) gPPState = raw;
+  ppNow = ppClass(vpp);
+  if (ppNow != gPPRaw) { gPPRaw = ppNow; gTPPRaw = t; }
+  if (ppNow != gPPState && t - gTPPRaw >= T_PP_CLASS) gPPState = ppNow;
   putValue(EnvEVSE_PP_V, vpp);
   putValue(EnvEVSE_PPState, gPPState);
-  if (gRelays && raw != PP_VALID)                      // hardware path: PP outside the valid window while energised
+  if (gRelays && ppNow != PP_VALID)                      // hardware path: PP outside the valid window while energised
   {
     if (gTPPBad < 0) gTPPBad = t;
     if (t - gTPPBad >= T_PP_EM) evseEmergency(302);
@@ -335,9 +335,9 @@ patch(E, '''  plugged = getValue(EnvEV_Plugged);
   else gTPPBad = -1;
   if (gPPState == PP_NC && gState != ST_A && t - gTPPRaw >= T_PP_UNPLUG && t - gLastRx > 200)
   {
-    keep = (gErr == 302);
+    keepCode = (gErr == 302);
     evseSetState(ST_A); evseReset();
-    if (keep) putValue(EnvEVSE_ErrorCode, 302); else putValue(EnvEVSE_ErrorCode, 0);
+    if (keepCode) putValue(EnvEVSE_ErrorCode, 302); else putValue(EnvEVSE_ErrorCode, 0);
   }
   if (gState == ST_A)
   {
