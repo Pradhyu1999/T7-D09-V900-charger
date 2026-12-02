@@ -380,10 +380,10 @@ void evseTransmit()
   else if (k == 3)
   {
     m509.SE_ControlProtocolNum = 1;
-    m509.SE_AvailDCPower.raw = (long)(gPMax / 50.0);
+    m509.SE_AvailDCPower = (long)(gPMax / 50.0);
     m509.SE_DCOutputVoltage.phys = gVOut;
     m509.SE_DCOutputCurrent.phys = gIOut;
-    m509.SE_RemainingChgTime.raw = gRxEst;
+    m509.SE_RemainingChgTime = gRxEst;
     output(m509);
   }
   else if (k == 5)
@@ -423,7 +423,7 @@ on message EV_501_Param2
   if (gState == ST_A) return;
   gRx501 = nowMs(); gHave501 = 1; gRxAny = 1;
   gRxProto = this.EV_ControlProtocolNum;
-  gRxEst   = this.EV_EstChargingTime.raw;
+  gRxEst   = this.EV_EstChargingTime;
 }
 
 on message EV_503_Param4

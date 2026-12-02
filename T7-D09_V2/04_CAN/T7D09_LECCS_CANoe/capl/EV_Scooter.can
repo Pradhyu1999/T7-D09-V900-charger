@@ -256,9 +256,9 @@ void evTransmit(float vb, float i)
   {
     if (getValue(EnvEV_Fault) == 3) m501.EV_ControlProtocolNum = 2; else m501.EV_ControlProtocolNum = 1;
     soc = (int)(gSoc * 100.0); if (soc > 100) soc = 100;
-    m501.EV_BatterySoC.raw = soc;
-    m501.EV_MaxChargingTime.raw = 600;
-    m501.EV_EstChargingTime.raw = estMin(i);
+    m501.EV_BatterySoC = soc;
+    m501.EV_MaxChargingTime = 600;
+    m501.EV_EstChargingTime = estMin(i);
     output(m501);
   }
   else if (k == 4)

@@ -55,6 +55,9 @@ for f in sys.argv[3:]:
     key start preStart stopMeasurement errorFrame busOff time dlc rtr linFrame diagRequest diagResponse
     pg frFrame ethernetPacket""".split())
     TYPES = {"byte", "word", "dword", "qword", "int64", "char", "int", "long", "float", "double"}   # parser artefacts of parameter lists
+    # '.raw' on signals is rejected by some CANoe versions ("Invalid expression"); plain access is already the raw value
+    for s in re.findall(r"\.(\w+)\.raw\b", code_ns):
+        err(f"'.{s}.raw' selector not portable: write the signal without '.raw'")
     for v in sorted((decl - TYPES) & RESERVED):
         err(f"'{v}' is a CAPL reserved word or selector and cannot be used as a name")
     for tok in set(re.findall(r"\b([A-Za-z_]\w*)\b", code_ns)):
