@@ -7,6 +7,20 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 | `T7-D09_V2/` | Baseline, Rev A amd 1 | Control pilot (CP) + proximity pilot (PP) + CAN | IS 17017-31 (Draft V2 Annex AA / EE / FF) |
 | `V900/` | Derived variant, Rev A | PP + CAN only, **no CP** | Deviation D-01 declared; only scooters on the V900 compatibility list (D-02) |
 
+## CAN_Matrix
+
+`LECCS_V2_CAN_Matrix_T7-D09_V900_RevB.xlsx` covers both variants, because their frames are identical. It has:
+
+- messages with bus load;
+- all 150 signals;
+- an 8 x 8 bit map of every frame;
+- the value tables;
+- a live **Decoder**: type an ID and 8 hex bytes from a trace to see every signal;
+- a live **Encoder**: type values or meanings to get the 8 bytes;
+- error codes, and real trace frames decoded step by step.
+
+`build_matrix.py` regenerates the workbook from `spec.py`.
+
 ## T7-D09_V2
 
 | Folder | Contents |
