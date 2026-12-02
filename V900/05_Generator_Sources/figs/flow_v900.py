@@ -16,103 +16,108 @@ E = []   # (src, dst, label, style)
 def n(i, kind, actor, text, tag=""): N.append((i, kind, actor, text, tag))
 def e(a, b, lab="", st="n"): E.append((a, b, lab, st))
 
-# ------------------------------------------------------------------ 1. power-up, detection, compatibility, authentication
-n("S0", "dec", "DEC", "AC power available\nand self-test OK?")
-n("UNAV", "box", "ERR", "UNAV: ring amber\nretry self-test every 1 s")
-n("P11", "box", "EVSE", "1.1 Standby (state A) - charger CAN SILENT\n(no CP, no PP sense: nothing to detect but CAN)\n"
-  "Preset 508: Err=0, Incomp=1, WaitAuth=1, Auth=000, Stat=0, Rdy=0, Dis=1, Unlatch=1\n"
-  "509: Protocol=1, Power=750 W (15 x 50 W)  ·  510/50A: Vctrl=0, DC=1, AC=0  ·  all faults = 0", "Δ1 Δ2")
-n("DDET", "dec", "DEC", "Valid EV frame\nreceived?\n(500H-503H)", "Δ1")
-n("P12", "box", "EV", "1.2 EV detected (B1 / B2)\nScooter starts CAN on its own PP-Detect\n"
-  "Charger starts 508 / 509 / 510 / 50A (100 ms) and 584-587 (1 s)\nEV 500-503: Prot=1, ReqMode=1 (DC), Latch=0  ·  EV 588-58A: VIN", "Δ1")
+# ------------------------------------------------------------------ follows the team's flow box by box; Δ = changed, ? = to confirm
+n("S0", "dec", "DEC", "AC power\nis available?")
+n("P11", "box", "EVSE", "1.1 Standby (before EV detection) / power ON\n"
+  "508: Err=0, Incomp=0, WaitAuth=1, Auth=000, Stat=0, Rdy=0, Dis=1, Unlatch=1\n"
+  "509: Protocol=1, Power=750 W  ·  510/50A: Vctrl=0, Cap=1, Mode=0 (DC)  ·  all faults = 0\n"
+  "V900: these frames start only after the first EV frame (no CP)", "Δ1 Δ2 ?a")
+n("P12", "box", "EV", "1.2 EV detected\nCAN ID 500 detection (no CP in V900)\nEV 501-503: Prot=1, ReqMode=1 (DC), Latch=0\nEV 588-58A: broadcast VIN", "Δ1")
 n("DTEMP", "dec", "DEC", "Charger temp\n< threshold?")
-n("ETEMP", "box", "ERR", "Error: high temp (E401)\n508 ChargingSysError = 1\nwait 1 s, re-check")
-n("DCOMP", "dec", "DEC", "Compatible\nwithin 6 s?")
-n("ECOMP", "box", "ERR", "Incompatible = 1 (E306)\nor no handshake (E305)\nAuth stays 000\npermission reset: auto-retry <= 3", "Δ8")
-n("DVIN", "dec", "DEC", "Same VIN as a\npaused session?\n(resume window)", "Δ4")
-n("P13", "box", "IOT", "1.3 Authentication\n508: Incomp = 0, Auth = 011 (in progress)\npaired VIN <= 300 ms, or owner approves in app", "Δ8")
-n("DAUTH", "dec", "DEC", "Auth success\nwithin 60 s?")
-n("EAUTH", "box", "ERR", "Auth = 001 (failed), I603\nowner can still approve\nfrom the app")
-# ------------------------------------------------------------------ 2. latching, safety checks, start
-n("P21", "box", "EV", "2.1 Latching\n508: Auth = 010 (success)\nScooter drives the latch -> 503: Latch = 1\n500: Charging enabled = 1")
-n("DLATCH", "dec", "DEC", "Latch reported\nwithin 5 s?")
-n("ELATCH", "box", "ERR", "Charging system error = 1\n(E303), permission reset")
-n("P22", "box", "EVSE", "2.2 Safety checks (state D1) - EV contactor open\nshort-circuit test via R3 1000 Ohm (3-15 V) · polarity\n"
-  "insulation R_iso > 100 Ohm/V · at least 2 s\n(no fixed 58.4 V: V900 covers 36-96 V packs)", "Δ5")
+n("ETEMP", "box", "ERR", "Error - high temp")
+n("WTEMP", "box", "DEC", "Wait 1 s")
+n("P13", "box", "EVSE", "1.3 Compatibility and authentication logic\n508: Auth = 011 (in progress)")
+n("DCOMP", "dec", "DEC", "Compatibility\nin 6 s?")
+n("ECOMP", "box", "ERR", "Auth = 001\nIncompatible = 1", "?b")
+n("DAUTH", "dec", "DEC", "Auth success\nin 60 s?")
+n("EAUTH", "box", "ERR", "Auth = 001")
+n("P21", "box", "EV", "2.1 Latching\nAuth updates to 010 (success)\nEV 503: Latch status = 1 (latched)\nEV 500: Charging enabled = 1")
+n("DLATCH", "dec", "DEC", "Latch successful\nin 5 s?")
+n("ELATCH", "box", "ERR", "Charging system\nerror = 1")
+n("P22", "box", "EVSE", "2.2 Safety checks (state D1)\nTurn on voltage 58.4 V (no-load voltage)\nStart safety checks", "?c")
 n("DSAFE", "dec", "DEC", "Safety checks\npass?")
-n("ESAFE", "box", "ERR", "50A: SCD fail = 1 · 508: Err = 1\n(E207 / E208 / E211)\noutput off, discharge <= 60 V\nno energising (no D1 retry)", "Δ6")
-n("P23", "box", "EVSE", "2.3 Start (state D2)\nEV 500: Req current = 0 A, EV closes its contactor\n"
-  "match output to 505 battery voltage, close K1 / K2, feedback <= 100 ms (E212)\n508: Dis = 0, Ready = 1 -> Status = 1 (charging)", "Δ5")
-# ------------------------------------------------------------------ 3. charging loop
-n("P31", "box", "EVSE", "3.1 Power flow (state D3)\nEV 500: current request and voltage target; 509 reports actual V / I\n"
-  "<= 750 W, <= 20 A · available current changes <= once per 20 s\nCC -> CV: charger follows 500 V_target / I_req (no separate CV flag)", "Δ2 Δ9")
-n("P32", "box", "IOT", "3.2 Session record (VIN, kWh, time) kept until the session ends\nIoT and EV monitor for stops, faults and completion")
-n("LOOP", "ell", "LOOP", "while (active session)\nevent polling every 50 ms")
-n("C1", "dec", "DEC", "Emergency?\ncurrent collapse,\n> 150 V, insulation", "Δ7")
-n("A1", "box", "ERR", "Hardware path opens relays <= 30 ms\n508 ChargingSysError = 1\nE308 / E205 / insulation trip -> E3", "Δ7")
-n("C2", "dec", "DEC", "CAN lost 1 s, EV error\nor over-temp?", "Δ7")
-n("A2", "box", "ERR", "Error ramp-down >= 200 A/s\nopen relays at I < 1 A\nE304 / E307 / E401 -> E3", "Δ7")
-n("C3", "dec", "DEC", "AC < 207 V?", "Δ7")
-n("C3B", "dec", "DEC", "AC < 176 V for 1 s\nor > 276 V?", "Δ7")
-n("A3", "box", "EVSE", "Derate output\n(input current limit, Calcs B)")
-n("A3B", "box", "ERR", "Stop: error ramp\nE103 / E101 -> E3", "Δ7")
-n("C4", "dec", "DEC", "Key ON?\n(500 stop = 1)")
-n("K1", "box", "EVSE", "Normal ramp-down >= 100 A/s (200 A/s OK)\nopen relays at I < 1 A, discharge <= 60 V\n"
-  "state PAUSED: Status = 0, Ready = 0\nsession (VIN, kWh) kept · latch stays", "Δ4")
-n("K3", "dec", "DEC", "EV CAN still\non the bus?", "Δ4")
-n("K4", "dec", "DEC", "Key OFF?\n(500 enabled = 1,\nstop = 0)", "Δ4")
-n("K5", "box", "IOT", "No EV frame for 1.2 s: charger to state A (silent)\nkeep paused session for the resume window (TBC, e.g. 15 min)\n"
-  "same VIN back in time -> resume without re-auth\nwindow expires -> session record closed", "Δ4")
-n("C5", "dec", "DEC", "End of charge?\nEV stop / I_req = 0,\nI < 1 A for 60 s,\nor app stop (I601)", "Δ9")
-n("A5", "box", "EVSE", "Normal ramp-down >= 100 A/s\nopen relays at I < 1 A · discharge <= 60 V (D4)")
-n("A5B", "box", "EVSE", "THEN unlatch (E1): 50A safe-to-unlatch = 1\n508: Status = 0, Dis = 1, Unlock request = 1\nstore session record", "Δ3")
-n("ENDN", "ell", "END", "Session ends\ncharger to state A after 1.2 s\nwithout an EV frame")
-n("ENDE", "ell", "ERR", "Error stop (E3)\nrecord · red blink code\nsafe to unlatch when I < 1 A, V <= 60 V")
+n("ESAFE", "box", "ERR", "FAILURE:\nSCD fail = 1 (ID 50A) and Err = 1 (ID 508)\nturn off voltage\ntime-out to battery voltage 2 s")
+n("DRETRY", "dec", "DEC", "Retries < 3?")
+n("EFAIL", "box", "ERR", "Charging failed")
+n("P23", "box", "IOT", "EV 500: Req DC current = 0 A\nEVSE 508: Disable = 0, Ready = 1\n-> EVSE status = 1 (charging)")
+n("P31", "box", "EVSE", "3.1 Power flow (high voltage active)\nEV 500: requests current (> 0 A) and voltage target\nEVSE 509: supplies and reports actuals (<= 750 W)", "Δ2")
+n("P32", "box", "IOT", "3.2 Charging starts\nIoT and EV continuously monitor for interrupts, faults or completion\nThis charging session to be remembered")
+n("LOOP", "ell", "LOOP", "while (Active_Charging_Session)\nstart event polling cycle")
+n("CF", "dec", "DEC", "if (fault while\ncharging)", "Δ5")
+n("AF", "box", "ERR", "Output off at once (<= 30 ms)\n508: ChargingSysError = 1\ncurrent collapse E308 · CAN lost 1 s E304\nEV error E307 · over-temp E401 · > 150 V E205", "Δ5")
+n("CAC", "dec", "DEC", "if (AC voltage\ndropped)")
+n("C205", "dec", "DEC", "AC dropped\nbelow 205 V?", "?e")
+n("ADER", "box", "IOT", "Derate the charger\nDC output")
+n("C180", "dec", "DEC", "AC dropped\nbelow 180 V?", "?e")
+n("ACUT", "box", "IOT", "Cut off charging")
+n("CCV", "dec", "DEC", "if (EV request\nfor CV)", "?d")
+n("ACV", "box", "IOT", "Enable charger CV mode\nEV charging stop = 0")
+n("CKEY", "dec", "DEC", "if (Key ON /\nEV stop)")
+n("K1", "box", "EV", "Target user turns key ON\nEV sets Stop Control = 1 (ID 500)\nEV charge ramp-down 200 A/s")
+n("K2", "dec", "DEC", "if (user action\n== Key OFF)")
+n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-authentication", "?f")
+n("K4", "dec", "DEC", "if (EV CAN back\nin bus?)")
+n("K5", "dec", "DEC", "Same VIN as the\npaused session?", "Δ4")
+n("KEND", "ell", "END", "Resume window expired (TBC):\nsession closed, record saved\n-> idle", "Δ4")
+n("CEND", "dec", "DEC", "if (End charge triggered)\n< 1 A at 60 V for 1 min")
+n("E1A", "box", "EVSE", "Charge ramps down current\n(min rate 100 A/s)", "Δ3")
+n("E1B", "box", "EVSE", "END CHARGING SESSION\nopen element (state D4), EVSE status = 0", "Δ3")
+n("E1C", "box", "EVSE", "THEN: EVSE charging disable = 1\nrequest to unlatch EV = 1\n(only when I < 1 A and V <= 60 V)", "Δ3")
+n("ENDN", "ell", "END", "System returns to\nLOCKED CHARGER STATE (IDLE)\n(break loop)")
 n("WAIT", "box", "DEC", "Wait 50 ms (yield)")
 
 # edges: n normal, y success/true, f fail, b back/loop, t true branch
-GO = {"P11": "go to 1.1\nStandby", "LOOP": "go to\nloop", "P22": "go to 2.2\nSafety checks"}
+GO = {"S0": "go to\nAC power", "P11": "go to 1.1\nStandby", "LOOP": "go to\nloop"}
 _k = [0]
-def go(a, target, l=""):
+def go(a, target, l="", st="b2"):
     _k[0] += 1; i = f"G{_k[0]}"
-    n(i, "con", "CON", GO[target]); e(a, i, l, "b2")
-e("S0", "P11", "yes", "y"); e("S0", "UNAV", "no", "f"); e("UNAV", "S0", "", "b")
-e("P11", "DDET"); e("DDET", "P12", "yes", "y"); e("DDET", "P11", "no: stay silent", "b")
-e("P12", "DTEMP"); e("DTEMP", "DCOMP", "yes", "y"); e("DTEMP", "ETEMP", "no", "f"); e("ETEMP", "DTEMP", "", "b")
-e("DCOMP", "DVIN", "yes", "y"); e("DCOMP", "ECOMP", "FAIL", "f"); go("ECOMP", "P11")
-e("DVIN", "P13", "no", "n"); e("DVIN", "P21", "yes: skip auth", "y")
-e("P13", "DAUTH"); e("DAUTH", "P21", "SUCCESS", "y"); e("DAUTH", "EAUTH", "FAIL", "f"); e("EAUTH", "P13", "owner approval", "b")
+    n(i, "con", "CON", GO[target]); e(a, i, l, st)
+e("S0", "P11", "yes", "y"); e("S0", "S0", "no: wait", "b")
+e("P11", "P12", "first EV frame", "n")
+e("P12", "DTEMP"); e("DTEMP", "P13", "yes", "y"); e("DTEMP", "ETEMP", "no", "f"); e("ETEMP", "WTEMP", "", "f"); go("WTEMP", "P11")
+e("P13", "DCOMP"); e("DCOMP", "DAUTH", "yes", "y"); e("DCOMP", "ECOMP", "FAIL", "f"); go("ECOMP", "P11")
+e("DAUTH", "P21", "SUCCESS", "y"); e("DAUTH", "EAUTH", "FAIL", "f"); go("EAUTH", "P11")
 e("P21", "DLATCH"); e("DLATCH", "P22", "yes", "y"); e("DLATCH", "ELATCH", "fail", "f"); go("ELATCH", "P11")
-e("P22", "DSAFE"); e("DSAFE", "P23", "SUCCESS", "y"); e("DSAFE", "ESAFE", "FAILURE", "f"); go("ESAFE", "P11", "after unplug")
+e("P22", "DSAFE"); e("DSAFE", "P23", "SUCCESS", "y"); e("DSAFE", "ESAFE", "FAILURE", "f")
+e("ESAFE", "DRETRY", "", "f"); e("DRETRY", "P22", "yes: retry", "b"); e("DRETRY", "EFAIL", "no", "f"); go("EFAIL", "S0", "charging failed")
 e("P23", "P31"); e("P31", "P32"); e("P32", "LOOP")
-e("LOOP", "C1"); e("C1", "A1", "TRUE", "t"); e("C1", "C2", "FALSE", "n"); e("A1", "ENDE")
-e("C2", "A2", "TRUE", "t"); e("C2", "C3", "FALSE", "n"); e("A2", "ENDE")
-e("C3", "C3B", "TRUE", "t"); e("C3", "C4", "FALSE", "n"); e("C3B", "A3B", "yes", "f"); e("C3B", "A3", "no", "n"); e("A3B", "ENDE"); go("A3", "LOOP", "continue")
-e("C4", "K1", "TRUE", "t"); e("C4", "C5", "FALSE", "n")
-e("K1", "K3"); e("K3", "K4", "YES", "y"); e("K4", "K3", "no: wait", "b"); go("K4", "P22", "YES: resume,\nno re-auth")
-e("K3", "K5", "NO", "f"); go("K5", "P11", "resume window kept")
-e("C5", "A5", "TRUE", "t"); e("C5", "WAIT", "FALSE", "n"); e("A5", "A5B"); e("A5B", "ENDN"); go("ENDN", "P11")
-go("WAIT", "LOOP", "continue"); go("ENDE", "P11", "after unplug")
+e("LOOP", "CF"); e("CF", "AF", "TRUE", "t"); e("CF", "CAC", "FALSE", "n"); go("AF", "P11", "after unplug")
+e("CAC", "C205", "TRUE", "t"); e("CAC", "CCV", "FALSE", "n")
+e("C205", "ADER", "yes", "n"); e("C205", "C180", "", "n"); e("C180", "ACUT", "yes", "n"); go("ADER", "LOOP", "continue"); go("ACUT", "LOOP", "continue")
+e("CCV", "ACV", "TRUE", "t"); e("CCV", "CKEY", "FALSE", "n"); go("ACV", "LOOP", "continue")
+e("CKEY", "K1", "TRUE", "t"); e("CKEY", "CEND", "FALSE", "n")
+e("K1", "K2"); e("K2", "K3", "YES", "y"); e("K2", "K2", "no: wait", "b")
+e("K3", "K4"); e("K4", "K5", "YES", "y"); e("K4", "K4", "NO: wait", "b"); e("K4", "KEND", "window expired", "f")
+go("K5", "LOOP", "YES (continue)", "b2"); go("K5", "P11", "NO: new session", "b2")
+e("CEND", "E1A", "TRUE", "t"); e("CEND", "WAIT", "FALSE", "n"); e("E1A", "E1B"); e("E1B", "E1C"); e("E1C", "ENDN")
+go("WAIT", "LOOP", "continue")
 
-SAME = [("S0", "UNAV"), ("DTEMP", "ETEMP"), ("DCOMP", "ECOMP"), ("DAUTH", "EAUTH"), ("DLATCH", "ELATCH"), ("DSAFE", "ESAFE"),
-        ("C1", "A1"), ("C2", "A2"), ("C3", "C3B"), ("C4", "K1")]
+SAME = [("DTEMP", "ETEMP"), ("DCOMP", "ECOMP"), ("DAUTH", "EAUTH"), ("DLATCH", "ELATCH"), ("DSAFE", "ESAFE"), ("ESAFE", "DRETRY"),
+        ("CF", "AF"), ("CAC", "C205"), ("CCV", "ACV"), ("CKEY", "K1")]
 EST = {"n": ("#404040", "solid", 1.2), "y": ("#2E8B2E", "solid", 1.6), "f": ("#C00000", "solid", 1.6),
        "b": ("#2E8B2E", "dashed", 1.3), "b2": ("#2E8B2E", "dashed", 1.3), "t": ("#1F4FD8", "solid", 1.6)}
 
 CHANGES = [
-    ("Δ1", "No CP: detection = first valid EV frame; the charger stays silent in standby (state A)."),
-    ("Δ2", "Power 750 W: 509 available power = 15 x 50 W; output <= 750 W, <= 20 A."),
-    ("Δ3", "Unlatch only after the ramp-down: I < 1 A and V <= 60 V (was: unlatch request set before the ramp)."),
-    ("Δ4", "Key-ON resume: pause with relays open, latch kept; on key OFF re-run D1, no re-auth. CAN silent > 1.2 s:"
-           " charger goes to A but keeps the session; same VIN back within the window resumes."),
-    ("Δ5", "D1 = R3 short-circuit, polarity and insulation test (not 58.4 V); D2 matches 505 voltage, closes K1/K2, checks feedback."),
-    ("Δ6", "D1 failure stops (no 3x retry after D1); auto-retry only for faults before energising."),
-    ("Δ7", "Loop adds: current collapse E308, > 150 V, insulation, CAN timeout E304, EV error E307, over-temp;"
-           " mains 207 / 176 V (1 s) / 276 V."),
-    ("Δ8", "Incompatible starts at 1 and clears on a good handshake; compatibility fail does not set Auth = 001."),
-    ("Δ9", "'EV request for CV' replaced: the charger follows 500 V_target / I_req; end of charge = EV stop, backup I < 1 A for 60 s."),
+    ("Δ1", "No CP: the EV is detected by CAN ID 500 only; the charger starts 508 / 509 / 510 / 50A after the first EV frame."),
+    ("Δ2", "Power 750 W: 509 Power = 750 W (was 3000 W)."),
+    ("Δ3", "End of charge: ramp down and open the output first; set disable and the unlatch request only when I < 1 A and V <= 60 V "
+           "(was: unlatch request before the ramp)."),
+    ("Δ4", "Key-ON resume without PP sense: when CAN comes back, check it is the same VIN (a different scooter starts a new session); "
+           "the pause ends after a resume window (TBC)."),
+    ("Δ5", "Added fault check in the loop: without CP or PP sense a connector pull is only seen as a current collapse. "
+           "CAN loss counts only while charging, so the key-ON pause is not an error."),
 ]
-OPEN = ["Resume window length (15 min proposed, TBC)", "D1 retry after a failure: V900 says no; your flow had 3", "Scooter keeps CAN alive during key ON? (decides which resume path is used)"]
+CHECKS = [
+    ("?a", "Standby values: the public LECCS V2 reference trace starts with Incompatible = 1 (cleared when the handshake passes) "
+           "and Charging disable = 0 (set only after the stop). Your flow has Incomp = 0, Dis = 1."),
+    ("?b", "Compatibility fail sets Auth = 001; in V2, 001 means authentication failed. Incompatible = 1 alone may be enough."),
+    ("?c", "58.4 V no-load suits a 16-cell LFP pack only; the V900 Rev B documents assume a short-circuit (R3) and insulation test. "
+           "Which does the 750 W hardware do?"),
+    ("?d", "'EV request for CV': there is no such signal in the V2 CAN database. Which signal?"),
+    ("?e", "AC limits 205 / 180 V; the V900 documents use 207 / 176 V (1 s) and 276 V over-voltage."),
+    ("?f", "Resume goes straight back to charging (as in your flow). Run the 2.2 safety check again first?"),
+]
+OPEN = []
 
 
 def lab(t):  # graphviz HTML-safe label with line breaks
@@ -123,8 +128,8 @@ def dot_src():
     L = ['digraph F {',
          ' graph [fontname="Liberation Sans", rankdir=TB, newrank=true, nodesep=0.45, ranksep=0.42, pad=0.4, bgcolor="white", splines=spline, '
          'labelloc=t, labeljust=l, label=<<font point-size="22" color="#1F3864"><b>V900 charging flow - 750 W, CAN-only detection, key-ON resume</b></font>'
-         '<br align="left"/><font point-size="11" color="#595959">Redrawn from charging Flow.png for V900 Rev B hardware (no CP, no PP sense) · '
-         'Δ = changed against the original flow (see list) · Draft IS 17017-31 V2 Annex EE / FF</font><br align="left"/> >];',
+         '<br align="left"/><font point-size="11" color="#595959">Your charging Flow.png, box by box, for V900 (no CP, no PP sense) · '
+         'Δ = changed, ? = to confirm (see list) · Draft IS 17017-31 V2 Annex EE / FF</font><br align="left"/> >];',
          ' node [fontname="Liberation Sans", fontsize=10, penwidth=1.3];',
          ' edge [fontname="Liberation Sans", fontsize=9, arrowsize=0.7];']
     for i, kind, actor, text, tag in N:
@@ -132,7 +137,7 @@ def dot_src():
         shape = {"box": "box", "dec": "diamond", "ell": "ellipse", "con": "ellipse"}[kind]
         t = text + (("\n[" + tag + "]") if tag else "")
         extra = ', style="filled", fixedsize=false, margin="0.02,0.02", fontsize=9' if kind == "dec" else (', style="filled,dashed", margin="0.04,0.02", fontsize=8.5, fontcolor="#2E8B2E"' if kind == "con" else ', style="filled", margin="0.18,0.08"')
-        pen = ', color="#C00000", penwidth=2.2' if tag else f', color="{ec}"'
+        pen = (', color="#C00000", penwidth=2.2' if "Δ" in tag else (', color="#ED7D31", penwidth=2.2' if tag else f', color="{ec}"'))
         L.append(f' {i} [shape={shape}, fillcolor="{fc}"{pen}{extra}, label={lab(t)}];')
     for a, b, l, st in E:
         c, s, w = EST[st]
@@ -141,13 +146,13 @@ def dot_src():
     for a, b in SAME:
         L.append(f' {{rank=same; {a}; {b}}}')
     leg = "".join(f'<tr><td align="left" valign="top"><font color="#C00000"><b>{k}</b></font></td><td align="left">{escape(v)}</td></tr>' for k, v in CHANGES)
-    opn = "".join(f'<tr><td align="left" colspan="2">• {escape(x)}</td></tr>' for x in OPEN)
+    opn = "".join(f'<tr><td align="left" valign="top"><font color="#ED7D31"><b>{k}</b></font></td><td align="left">{escape(v)}</td></tr>' for k, v in CHECKS)
     sw = "".join(f'<td bgcolor="{COL[k][0]}" border="1" color="{COL[k][1]}">&nbsp;{t}&nbsp;</td>' for k, t in
                  (("USER", "User / physical"), ("EV", "2W EV (vehicle / BMS)"), ("IOT", "IoT controller"), ("EVSE", "EVSE (750 W charger)"), ("ERR", "Error / stop")))
     L.append(' LEG [shape=plaintext, fontsize=9.5, label=<<table border="1" color="#999999" cellborder="0" cellspacing="3" cellpadding="3">'
              f'<tr><td colspan="2" align="left"><b>Swimlanes / entities</b></td></tr><tr><td colspan="2"><table border="0" cellspacing="3"><tr>{sw}</tr></table></td></tr>'
-             f'<tr><td colspan="2" align="left"><b>Changes against the original flow</b> (red border = changed box)</td></tr>{leg}'
-             f'<tr><td colspan="2" align="left"><b>Open decisions</b></td></tr>{opn}</table>>];')
+             f'<tr><td colspan="2" align="left"><b>Changed from your flow</b> (red border). Everything else is as in your flow.</td></tr>{leg}'
+             f'<tr><td colspan="2" align="left"><b>To confirm</b> (orange border, not changed)</td></tr>{opn}</table>>];')
     L.append(' S0 -> LEG [style=invis]; {rank=same; S0; LEG}')
     L.append('}')
     return "\n".join(L)
@@ -170,14 +175,15 @@ for o in js["objects"]:
     kind, actor, text, tag = meta[nm]
     x, y = map(float, o["pos"].split(",")); w = float(o["width"]) * 72; h = float(o["height"]) * 72
     fc, ec = COL[actor]
-    stroke = "strokeColor=#C00000;strokeWidth=2;" if tag else f"strokeColor={ec};"
-    val = escape(text).replace("\n", "<br>") + (f'<br><font color="#C00000"><b>[{escape(tag)}]</b></font>' if tag else "")
+    tc = "#C00000" if "Δ" in tag else "#ED7D31"
+    stroke = f"strokeColor={tc};strokeWidth=2;" if tag else f"strokeColor={ec};"
+    val = escape(text).replace("\n", "<br>") + (f'<br><font color="{tc}"><b>[{escape(tag)}]</b></font>' if tag else "")
     fs = 9 if kind == "dec" else 10
     cells.append(f'<mxCell id="{nm}" value="{attr(val)}" style="{STY[kind]}fillColor={fc};{stroke}fontSize={fs};fontFamily=Helvetica;" vertex="1" parent="1">'
                  f'<mxGeometry x="{x - w / 2:.0f}" y="{H - y - h / 2:.0f}" width="{w:.0f}" height="{h:.0f}" as="geometry"/></mxCell>')
 # legend as a text block
-leg_html = "<b>Changes against the original flow</b> (red border = changed box)<br>" + "<br>".join(f'<font color="#C00000"><b>{k}</b></font> {escape(v)}' for k, v in CHANGES) \
-           + "<br><br><b>Open decisions</b><br>" + "<br>".join("• " + escape(x) for x in OPEN)
+leg_html = "<b>Changed from your flow</b> (red border). Everything else is as in your flow.<br>" + "<br>".join(f'<font color="#C00000"><b>{k}</b></font> {escape(v)}' for k, v in CHANGES) \
+           + "<br><br><b>To confirm</b> (orange border, not changed)<br>" + "<br>".join(f'<font color="#ED7D31"><b>{k}</b></font> {escape(v)}' for k, v in CHECKS)
 lo = next(o for o in js["objects"] if o["name"] == "LEG"); lx, ly = map(float, lo["pos"].split(",")); lw = float(lo["width"]) * 72; lh = float(lo["height"]) * 72
 cells.append(f'<mxCell id="LEG" value="{attr(leg_html)}" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=10;strokeColor=#999999;fillColor=#FFFFFF;spacing=6;" vertex="1" parent="1">'
              f'<mxGeometry x="{lx - lw / 2:.0f}" y="{H - ly - lh / 2:.0f}" width="{lw:.0f}" height="{lh:.0f}" as="geometry"/></mxCell>')

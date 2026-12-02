@@ -12,47 +12,53 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 def attr(s): return escape(s, {'"': "&quot;"})
 
 # ------------------------------------------------------------------ columns (states) and phases
-COLS = ["A", "B1", "B2", "B2\nauth", "B3", "B4", "D1", "D2", "D3", "D4\n(key ON)", "PAUSE", "D1", "D2", "D3", "D4", "E1", "A"]
+COLS = ["A", "B1", "B2", "B2\nauth", "B3", "B4", "D1", "D2", "D3", "D4\n(key ON)", "PAUSE\n(CAN off)", "RESUME\n(key OFF)", "D3", "D4", "E1", "A"]
 PHASES = [(0, 1, "Standby", "#F2F2F2"), (1, 8, "Initialization", "#DCE6F2"), (8, 9, "Energy\ntransfer", "#E2EFDA"),
-          (9, 13, "Key-ON pause and resume (no re-auth)", "#FFF2CC"), (13, 14, "Energy\ntransfer", "#E2EFDA"),
-          (14, 16, "De-initialization", "#FCE4D6"), (16, 17, "Standby", "#F2F2F2")]
+          (9, 12, "Key-ON pause and resume (no re-auth)", "#FFF2CC"), (12, 13, "Energy\ntransfer", "#E2EFDA"),
+          (13, 15, "De-initialization", "#FCE4D6"), (15, 16, "Standby", "#F2F2F2")]
 NC = len(COLS)
 
 # ------------------------------------------------------------------ signals: (label, source, kind, data)
 # kind "d": digital, data = list of (x0, x1, text) high segments; "m": multi-level, data = list of (x0, x1, level 0..2, text)
-# kind "na": not fitted; "a": analogue, data = list of (x, value 0..1); NOTX = EVSE silent before this x
+# kind "na": not fitted; "a": analogue, data = list of (x, value 0..1); SILENT = charger not transmitting
 NOTX = 1.3
+SILENT = [(0, NOTX), (10.4, 11.3)]
 SIG = [
     ("Control Pilot (CP)", "contact 6", "na", "Not fitted in V900 (deviation D-01). Detection is by CAN only."),
-    ("Proximity Pilot (PP)", "scooter PP-Detect only", "d", [(1.0, 15.55, "Plugged: scooter sees PP-R 150 Ω (charger has no PP sense)")]),
+    ("Proximity Pilot (PP)", "scooter PP-Detect only", "d", [(1.0, 14.55, "Plugged: scooter sees PP-R 150 Ω (charger has no PP sense)")]),
     ("Scooter key", "user", "d", [(9.0, 11.0, "Key ON")]),
-    ("EV CAN messages", "500H-505H, 580H-58AH", "d", [(1.05, 15.55, "CAN on (EV heartbeat, 100 ms) - scooter starts first; kept on during key ON (TBC)")]),
-    ("EVSE CAN messages", "508H-50AH, 584H-587H", "d", [(NOTX, 16.6, "CAN on (EVSE heartbeat) - starts on the first EV frame; stops 1.2 s after the last EV frame")]),
-    ("Charging session", "charger / IoT", "d", [(NOTX, 15.9, "Session active (VIN, kWh kept through the pause)")]),
-    ("EV charging mode", "503H B0 b0", "d", [(2.0, 15.55, "Requested mode = 1 (DC)")]),
+    ("EV CAN messages", "500H-505H, 580H-58AH", "d", [(1.05, 9.6, "CAN on (EV heartbeat, 100 ms) - scooter starts first"),
+                                                      (11.05, 14.55, "CAN back after key OFF (VIN re-sent)")]),
+    ("EVSE CAN messages", "508H-50AH, 584H-587H", "d", [(NOTX, 10.4, "CAN on (EVSE heartbeat) - starts on the first EV frame"),
+                                                        (11.3, 15.6, "restarts on the first EV frame")]),
+    ("Charging session", "charger / IoT", "d", [(NOTX, 15.0, "Session active (VIN, kWh kept through the pause)")]),
+    ("EV charging mode", "503H B0 b0", "d", [(2.0, 9.6, "Requested mode = 1 (DC)"), (11.05, 14.55, "1 (DC)")]),
     ("EVSE incompatible", "508H B0 b2", "d", [(NOTX, 2.6, "1")]),
-    ("EV authentication", "508H B0 b4-6", "m", [(NOTX, 3.0, 0, "0 pending"), (3.0, 3.85, 1, "3 in progress"), (3.85, 15.9, 2, "2 success (kept through the pause)")]),
-    ("Connector latch", "503H B0 b1 (scooter drives it)", "d", [(4.35, 15.3, "1 (latched) - stays latched in the pause")]),
-    ("EV charging enabled", "500H B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.0, 14.25, "1 (enabled)")]),
-    ("EV stop", "500H B1 b3", "d", [(9.0, 11.0, "1 (key ON)"), (14.0, 14.9, "1 (full)")]),
-    ("EVSE charging disabled", "508H B1 b5", "d", [(NOTX, 6.0, "1"), (15.0, 16.6, "1")]),
-    ("EVSE ready", "508H B1 b3", "d", [(7.0, 9.1, "1 (ready)"), (12.0, 14.1, "1 (ready)")]),
-    ("EVSE status", "508H B1 b1", "d", [(8.0, 9.0, "1 (charging)"), (13.0, 14.0, "1 (charging)")]),
-    ("EVSE stop control", "508H B1 b0", "d", [(9.0, 9.9, "1"), (14.0, 14.9, "1")]),
-    ("Safe to unlatch", "50AH B0 b2", "d", [(NOTX, 6.0, "1"), (9.9, 11.0, "1 (I < 1 A, V <= 60 V)"), (15.0, 16.6, "1")]),
-    ("EVSE unlock request", "508H B1 b7", "d", [(15.0, 15.5, "1")]),
-    ("EV battery contactor", "scooter", "d", [(7.15, 9.75, "closed"), (12.15, 14.75, "closed")]),
-    ("Output relays K1 / K2", "charger", "d", [(7.5, 9.7, "closed"), (12.5, 14.7, "closed")]),
-    ("Output current", "509H (≤ 750 W, ≤ 20 A)", "a", [(0, 0), (8.0, 0), (8.3, 1.0), (9.0, 1.0), (9.45, 0), (13.0, 0), (13.25, 0.75), (13.45, 0.75),
-                                                       (14.0, 0.2), (14.3, 0), (17, 0)]),
+    ("EV authentication", "508H B0 b4-6", "m", [(NOTX, 3.0, 0, "0 pending"), (3.0, 3.85, 1, "3 in progress"), (3.85, 15.0, 2, "2 success (kept: no re-auth on resume)")]),
+    ("Connector latch", "503H B0 b1 (scooter drives it)", "d", [(4.35, 14.3, "1 (latched) - stays closed through the pause")]),
+    ("EV charging enabled", "500H B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.4, 13.25, "1 (enabled)")]),
+    ("EV stop control", "500H B1 b3", "d", [(9.0, 9.6, "1 (key ON)"), (13.0, 13.9, "1")]),
+    ("EVSE charging disabled", "508H B1 b5", "d", [(NOTX, 7.0, "1 (your flow; see note 5)"), (14.0, 15.6, "1")]),
+    ("EVSE ready", "508H B1 b3", "d", [(7.0, 9.6, "1 (ready)"), (11.3, 13.1, "1 (ready)")]),
+    ("EVSE status", "508H B1 b1", "d", [(8.0, 9.0, "1 (charging)"), (12.0, 13.0, "1 (charging)")]),
+    ("EVSE stop control", "508H B1 b0", "d", [(9.0, 9.5, "1"), (13.0, 13.9, "1")]),
+    ("Safe to unlatch", "50AH B0 b2", "d", [(NOTX, 7.0, "1"), (9.5, 10.4, "1"), (14.0, 15.6, "1")]),
+    ("EVSE unlock request", "508H B1 b7", "d", [(14.0, 14.5, "1")]),
+    ("Charger output", "charger (750 W)", "m", [(0, 6.0, 0, ""), (6.0, 7.0, 1, "58.4 V no-load"), (7.0, 9.5, 2, "on"), (9.5, 11.3, 0, ""),
+                                               (11.3, 13.4, 2, "on (straight back, as in your flow)")]),
+    ("Output current", "509H (≤ 750 W, ≤ 20 A)", "a", [(0, 0), (8.0, 0), (8.3, 1.0), (9.0, 1.0), (9.3, 0), (12.0, 0), (12.25, 0.75), (12.45, 0.75),
+                                                       (13.0, 0.2), (13.3, 0), (16, 0)]),
 ]
 NOTES = ["Not to scale: each column is one state; edges inside a column show the order of events.",
-         "Key ON: the scooter sets stop = 1 and drops enabled; the charger ramps down (>= 100 A/s), opens K1 / K2 below 1 A and pauses. "
-         "Key OFF: enabled = 1, stop = 0; the charger re-runs D1 and D2, then charges again. No re-authentication.",
-         "If the scooter stops CAN during key ON: the charger goes to A after 1.2 s but keeps the session; the same VIN back within the resume window "
-         "(TBC, e.g. 15 min) skips authentication.",
-         "Grey band on EVSE rows = charger silent (no CP, no PP sense). Error states E2 / E3 are not shown (see the charging flow).",
-         "Check: your sheet shows 'charging mode = 0 (DC)'; the V2 DBC used here has 503H B0 b0 = 1 for DC."]
+         "Key ON (your flow): the scooter sets Stop Control = 1 and ramps down at 200 A/s; its charging CAN then stops "
+         "(your flow waits for 'EV CAN back in bus'). The charger goes silent 1.2 s later but keeps the session.",
+         "Key OFF: the scooter's CAN comes back with the VIN. Same VIN -> straight back to charging without re-auth, as in your flow "
+         "(check ?f: run the 2.2 safety check again first?). A different VIN -> new session.",
+         "Grey band on EVSE rows = charger not transmitting (no CP, no PP sense). Error states are not shown (see the charging flow).",
+         "Charging disabled follows your flow (1 in standby, 0 at Ready). The public LECCS V2 reference trace keeps it 0 until the stop (check ?a).",
+         "503H requested mode: 1 = DC in the V2 DBC and the reference trace. '0 = DC' in your sheet is the charger's 50AH mode bit, not 503H."]
+EVSE_ROWS = {"EVSE CAN messages", "Charging session", "EVSE incompatible", "EV authentication", "EVSE charging disabled", "EVSE ready",
+             "EVSE status", "EVSE stop control", "Safe to unlatch", "EVSE unlock request"}
 
 # ------------------------------------------------------------------ geometry (inches)
 LW, SW = 2.15, 1.75             # label column, source column
@@ -64,11 +70,9 @@ W = X0 + NC * CW + 0.2
 NR = len(SIG)
 TOPPAD, TITLE = 0.25, 0.75
 H = TOPPAD + TITLE + HDR1 + HDR2 + NR * RH + 0.25 + len(NOTES) * 0.24 + 0.3
-EVSE_ROWS = {"EVSE CAN messages", "Charging session", "EVSE incompatible", "EV authentication", "EVSE charging disabled", "EVSE ready",
-             "EVSE status", "EVSE stop control", "Safe to unlatch", "EVSE unlock request"}
 
 ops = []  # drawing model
-def rect(x, y, w, h, fc="none", ec="#7F7F7F", lw=0.8, ls="-"): ops.append(("rect", x, y, w, h, fc, ec, lw, ls))
+def rect(x, y, w, h, fc="none", ec="#7F7F7F", lw=0.8, ls="-", z="bottom"): ops.append(("rect", x, y, w, h, fc, ec, lw, ls, z))
 def line(pts, c="#1F3864", lw=1.6, ls="-"): ops.append(("line", pts, c, lw, ls))
 def text(x, y, s, fs=8, c="#262626", ha="left", va="center", bold=False, italic=False): ops.append(("text", x, y, s, fs, c, ha, va, bold, italic))
 def cx(xc): return X0 + xc * CW
@@ -86,7 +90,7 @@ for a, b, s, c in PHASES:
     text(cx((a + b) / 2), y - HDR1 / 2, s, 9, ha="center", bold=True)
 for i, s in enumerate(COLS):
     rect(cx(i), y - HDR1 - HDR2, CW, HDR2, "#F2F2F2", "#595959", 0.8)
-    text(cx(i + 0.5), y - HDR1 - HDR2 / 2, s, 8.5, ha="center", bold=True, c="#C00000" if s in ("PAUSE", "D4\n(key ON)") else "#262626")
+    text(cx(i + 0.5), y - HDR1 - HDR2 / 2, s, 8.5, ha="center", bold=True, c="#C00000" if ("PAUSE" in s or "key" in s) else "#262626")
 y -= HDR1 + HDR2
 ybody_top = y
 # rows
@@ -98,7 +102,8 @@ for r, (lab, src, kind, data) in enumerate(SIG):
     text(0.1, y0 + RH / 2, lab, 9.5, bold=True); text(LW + 0.08, y0 + RH / 2, src, 7.8, "#404040")
     lo, hi = y0 + 0.1, y0 + RH - 0.13
     if lab in EVSE_ROWS:
-        rect(cx(0), y0 + 0.02, NOTX * CW, RH - 0.04, "#E7E6E6", "none", 0)
+        for s0, s1 in SILENT:
+            rect(cx(s0), y0 + 0.02, (s1 - s0) * CW, RH - 0.04, "#E7E6E6", "none", 0, "top")
     if kind == "na":
         rect(X0 + 0.02, y0 + 0.06, NC * CW - 0.04, RH - 0.12, "#EDEDED", "#BFBFBF", 0.6, "--")
         text(cx(NC / 2), y0 + RH / 2, data, 8.5, "#7F7F7F", ha="center", italic=True)
@@ -118,12 +123,13 @@ for r, (lab, src, kind, data) in enumerate(SIG):
         pts += [(cx(data[-1][1]), lo), (cx(NC), lo)]
         line(pts)
         for a, b, l, s in data:
+            if not s: continue
             if l == 2: text(cx(a) + 0.05, lv[l] - 0.1, s, 7.3, "#1F3864")
             else: text(cx(a) + 0.05, lv[l] + 0.07, s, 7.3, "#1F3864", va="bottom")
     elif kind == "a":
         line([(cx(x), lo + v * (hi - lo)) for x, v in data], "#C00000", 1.8)
-        text(cx(9.5) + 0.05, (lo + hi) / 2, "14.6 A @ 51.2 V (CC)", 7.2, "#C00000")
-        text(cx(14.3) + 0.05, (lo + hi) / 2, "CV taper, then end of charge", 7.2, "#C00000")
+        text(cx(9.35) + 0.05, (lo + hi) / 2, "14.6 A @ 51.2 V (CC); ramp-down 200 A/s at key ON", 7.2, "#C00000")
+        text(cx(13.3) + 0.05, (lo + hi) / 2, "CV taper, then end of charge", 7.2, "#C00000")
     y = y0
 ybody_bot = y
 # state grid lines (dashed) over the body
@@ -140,8 +146,8 @@ plt.rcParams["font.family"] = "Liberation Sans"
 fig = plt.figure(figsize=(W, H)); ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, W); ax.set_ylim(0, H); ax.axis("off")
 for o in ops:
     if o[0] == "rect":
-        _, x, y_, w, h, fc, ec, lw, ls = o
-        ax.add_patch(Rectangle((x, y_), w, h, fc=fc, ec=ec, lw=lw, ls="--" if ls == "--" else "-", zorder=1))
+        _, x, y_, w, h, fc, ec, lw, ls, z = o
+        ax.add_patch(Rectangle((x, y_), w, h, fc=fc, ec=ec, lw=lw, ls="--" if ls == "--" else "-", zorder=3.5 if z == "top" else 1, alpha=0.9 if z == "top" else 1))
     elif o[0] == "line":
         _, pts, c, lw, ls = o
         xs, ys = zip(*pts); ax.plot(xs, ys, color=c, lw=lw, ls=(0, (4, 3)) if ls == "--" else "-", zorder=3, solid_joinstyle="miter")
@@ -158,8 +164,9 @@ cells = []; k = 0
 for o in ops:
     k += 1
     if o[0] == "rect":
-        _, x, y_, w, h, fc, ec, lw, ls = o
-        st = f"rounded=0;html=1;fillColor={'none' if fc == 'none' else fc};strokeColor={'none' if ec == 'none' else ec};strokeWidth={lw};" + ("dashed=1;" if ls == "--" else "")
+        _, x, y_, w, h, fc, ec, lw, ls, z = o
+        st = (f"rounded=0;html=1;fillColor={'none' if fc == 'none' else fc};strokeColor={'none' if ec == 'none' else ec};strokeWidth={lw};"
+              + ("dashed=1;" if ls == "--" else "") + ("opacity=90;" if z == "top" else ""))
         cells.append(f'<mxCell id="c{k}" value="" style="{st}" vertex="1" parent="1"><mxGeometry x="{X(x)}" y="{Y(y_ + h)}" width="{X(w)}" height="{round(h * S)}" as="geometry"/></mxCell>')
     elif o[0] == "line":
         _, pts, c, lw, ls = o
