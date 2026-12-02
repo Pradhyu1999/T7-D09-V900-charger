@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ideal CAN Session Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bench-instrument calm; every number is something the bus actually carried.
+   IDEA: a CAN analyser on the bench between the scooter and the T7-D09 charger: traffic view, trace window, frame decoder.
+   PICTURE: the two nodes joined by the bus, one track per message ID, frames travelling in their real direction and order.
+   COLOUR and TYPE: white / ink with signal green for charger frames and deep blue for scooter frames; Space Grotesk, Inter, JetBrains Mono for bytes.
+   LAYOUT: green title band; traffic picture with transport controls; trace beside decoder; signals and chart; message table, events, export. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2ec);--mist:light-dark(#eafaf2,#0c2016);--line:light-dark(#d5e2dc,#1e3a2c);
+--muted:light-dark(#56615c,#9db3a9);--chg:light-dark(#00a862,#2fd28a);--ev:light-dark(#2457d6,#82a6ff);--chgS:light-dark(#d6f5e6,#0f3a25);--evS:light-dark(#dfe7fb,#16264d);--card:light-dark(#ffffff,#0a1a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4.2vw,46px)}h2{font-size:22px;margin-bottom:12px}
+.mono,code{font-family:"JetBrains Mono",ui-monospace,monospace}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.top{background:#00a862;color:#0b0b10}.top p{margin:8px 0 0;max-width:70ch}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:18px}.kpi b{display:block;font:600 26px/1.1 "Space Grotesk",sans-serif;white-space:nowrap}.kpi span{font-size:13px}
+.scene{background:var(--mist);padding-top:18px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+button,select,input[type=range]{font:500 15px Inter,sans-serif;color:var(--ink)}
+button,select{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid var(--ev);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:96px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.chip{flex:none;min-height:38px;padding:0 10px;font-size:13px;border-radius:19px}
+.chip.on{background:var(--ink);color:var(--bg)}
+.scrub{width:100%;accent-color:var(--chg);height:30px}
+.fig{position:relative;height:330px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+#bus{font-family:Inter,system-ui,sans-serif}#bus .m{font-family:"JetBrains Mono",ui-monospace,monospace}#bus .g{font-family:"Space Grotesk",Inter,sans-serif}
+.now{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-top:10px;font-size:15px}.now b{font-family:"Space Grotesk",Inter,sans-serif;font-size:20px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.trace .row{display:grid;grid-template-columns:7.2em 4.6em 3.4em 15.5em minmax(0,1fr);gap:8px;padding:5px 6px;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer;align-items:baseline}
+.trace .row.h{font-weight:600;cursor:default;color:var(--muted)}.trace .row.sel{background:var(--mist)}
+.trace .num,.trace .dlc{text-align:right;white-space:nowrap}.trace .dec{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{display:inline-block;font:600 12px Inter;padding:1px 6px;border-radius:6px;color:#fff}.tag.c{background:var(--chg);color:#04140c}.tag.e{background:var(--ev)}
+.bits{display:grid;grid-template-columns:3.2em repeat(8,minmax(0,1fr));gap:3px;font-size:12px;margin:10px 0}
+.bits div{padding:4px 0;text-align:center;border-radius:4px}.bits .bh{color:var(--muted)}.bit{background:var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+td.r{text-align:right;white-space:nowrap}
+.sig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;font-size:14px}.kv span:nth-child(even){font-family:"JetBrains Mono",ui-monospace,monospace;text-align:right;white-space:nowrap}
+.ev{max-height:340px;overflow:auto}.ev div{display:grid;grid-template-columns:6.5em 3em minmax(0,1fr);gap:8px;padding:6px 4px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}.ev .past{color:var(--muted)}.ev .cur{background:var(--mist)}
+.small{font-size:13px;color:var(--muted)}.lab{font-size:13px;color:var(--muted);display:block;margin-bottom:2px}
+.scroll{overflow-x:auto}.pager{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+textarea{width:100%;height:160px;font:12px "JetBrains Mono";background:var(--mist);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+@media(max-width:900px){.grid2,.sig{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#msgs th:nth-child(2),#msgs td:nth-child(2){display:none}#msgs td,#msgs th{padding:5px 4px;font-size:12px}.trace .row{grid-template-columns:6.6em 4.6em minmax(0,1fr);row-gap:2px}.trace .row.h{display:none}.trace .row .hex,.trace .row .dec{grid-column:1/-1}.trace .row .dlc{text-align:left}
+.fig{height:300px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Ideal CAN session: <span style="white-space:nowrap">T7-D09</span> charger ↔ scooter</h1>
+  <p>Every frame of one fault-free home charging session, from plug-in to unplug, per Draft IS 17017-31 Version 2 (Annex EE sequence with VIN authentication, Annex FF frames) on a 500 kbit/s bus. Bytes are encoded, CRC-checked and bit-stuffed exactly as they would appear on the wire.</p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+
+<section class="band scene"><div class="wrap">
+  <div class="fig" id="busfig" aria-label="Bus traffic view"><svg id="bus" role="img"></svg></div>
+  <div class="now" id="now"></div>
+  <div class="ctrl">
+    <button class="pri" id="play">Play</button>
+    <button id="back" aria-label="Previous frame">◀ Frame</button>
+    <button id="fwd" aria-label="Next frame">Frame ▶</button>
+    <label><span class="lab">Speed</span><select id="speed"><option value="auto" selected>Auto (slow on events)</option><option>0.1</option><option>1</option><option>10</option><option>60</option><option>600</option></select></label>
+    <label><span class="lab">Scooter pack</span><select id="pack"><option value="lfp">51.2 V LFP · 2.56 kWh</option><option value="nmc">72 V NMC · 3.6 kWh</option></select></label>
+    <label><span class="lab">Start SoC <b id="socv">20 %</b></span><input type="range" id="soc" min="10" max="80" step="5" value="20"></label>
+  </div>
+  <input class="scrub" type="range" id="scrub" min="0" max="10000" value="0" aria-label="Session timeline">
+  <div class="chips" id="chips"></div>
+</div></section>
+
+<section class="band"><div class="wrap grid2">
+  <div class="card trace"><h2>Trace</h2>
+    <div class="ctrl" style="margin-top:0"><label><span class="lab">Filter</span><select id="filt"></select></label><span class="small" id="tinfo"></span></div>
+    <div id="trace"></div>
+    <div class="pager"><button id="older">Older</button><button id="newer">Newer</button><button id="follow">Follow cursor</button></div>
+  </div>
+  <div class="card"><h2>Frame decoder</h2><div id="dec"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="sig">
+    <div class="card"><h2 style="color:var(--ev)">Scooter → charger (as decoded from the bus)</h2><div class="kv" id="kvEv"></div></div>
+    <div class="card"><h2 style="color:var(--chg)">Charger → scooter (as decoded from the bus)</h2><div class="kv" id="kvCh"></div></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h2>Whole session: connector voltage, current and SoC</h2>
+    <div class="fig" style="height:280px;border:0" id="chartfig"><canvas id="chart"></canvas></div>
+    <p class="small" id="chartnote"></p></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+  <div class="card"><h2>Message table at cursor</h2><div class="scroll"><table id="msgs"></table></div></div>
+  <div class="card"><h2>Session events</h2><div class="ev" id="events"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+  <div class="card"><h2>Export trace</h2>
+    <p class="small" style="margin-top:0">Window = the 2,000 frames up to the cursor. Condensed = every frame whose bytes changed, plus one full cycle each minute (whole session). Vector ASC is saved as .txt; rename it to .asc for CANalyzer or SavvyCAN.</p>
+    <div class="pager" id="exp"></div><p class="small" id="expmsg"></p><textarea id="expbox" hidden readonly aria-label="Export text"></textarea></div>
+  <div class="card"><h2>What “ideal” means here</h2>
+    <p class="small" style="margin-top:0">No bit errors, retransmissions, jitter, derating or faults. Charger frames start every 100 ms (identification frames every 1 s); scooter frames 50 ms later, VIN frames only until authentication succeeds; frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The scooter pack, BMS logic and identifiers are illustrative. Byte and bit positions follow Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 (16-bit values little-endian), identical to DBC LECCS_IS17017-31_V2_T7D09.dbc and the SOR ICD. Re-check when V2 is published (TBC-09).</p></div>
+</div></section>
+
+<script>
+// T7-D09 ideal CAN session engine. Deterministic: simulate(cfg) precomputes the whole session.
+// Byte layout = Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 = DBC LECCS_IS17017-31_V2_T7D09.dbc (SE-CAN-T7D-001).
+// Sequence = Annex EE with VIN authentication, same order and timings as the CANoe nodes EVSE_T7D09.can / EV_Scooter.can.
+const CANSim = (() => {
+  const BIT_S = 2e-6;                     // 500 kbit/s
+  const SPEC = {
+    0x500: { n: "EV status & request", d: "EV", f: [
+      ["Energy transfer system error", 0, 0, 1], ["Battery overvoltage", 0, 1, 1], ["Battery undervoltage", 0, 2, 1], ["Current deviation error", 0, 3, 1],
+      ["High battery temperature", 0, 4, 1], ["Voltage deviation error", 0, 5, 1],
+      ["Charging enabled", 1, 0, 1], ["Charging position (1 = inappropriate)", 1, 2, 1], ["Stop control", 1, 3, 1], ["Communication stop request", 1, 5, 1],
+      ["Requested current", 2, 0, 16, 0.1, "A"], ["Voltage target", 4, 0, 16, 0.1, "V"], ["Voltage limit", 6, 0, 16, 0.1, "V"]] },
+    0x501: { n: "EV protocol & SoC", d: "EV", f: [["Protocol number (1 = V2)", 0, 0, 8], ["Battery SoC", 1, 0, 8, 1, "%"], ["Max charging time", 2, 0, 16, 1, "min"], ["Estimated time", 4, 0, 16, 1, "min"]] },
+    0x502: { n: "EV voltage-control option", d: "EV", f: [["Voltage control requested", 0, 0, 1]] },
+    0x503: { n: "EV mode, latch & errors", d: "EV", f: [["Mode (1 = DC, 0 = AC)", 0, 0, 1], ["EV latch status", 0, 1, 1], ["EV charging error", 0, 2, 1], ["AC voltage error", 0, 3, 1], ["On-board charger error", 0, 4, 1]] },
+    0x505: { n: "EV BMS measurement", d: "EV", f: [["BMS battery voltage", 0, 0, 16, 0.1, "V"], ["BMS charging current", 2, 0, 16, 0.1, "A"]] },
+    0x508: { n: "Charger status, authentication & limits", d: "CHG", f: [
+      ["System error", 0, 0, 1], ["Charger malfunction", 0, 1, 1], ["EV incompatible", 0, 2, 1], ["Wait for authentication", 0, 3, 1],
+      ["Authentication status (0 pending, 1 failed, 2 success, 3 in progress)", 0, 4, 3],
+      ["Charger stop control", 1, 0, 1], ["Charger status (charging)", 1, 1, 1], ["Charger ready", 1, 3, 1], ["Charging disabled", 1, 5, 1],
+      ["Communication stop request", 1, 6, 1], ["Request to unlock latch", 1, 7, 1],
+      ["Rated voltage", 2, 0, 16, 0.1, "V"], ["Available current", 4, 0, 16, 0.1, "A"], ["Confirmed voltage limit", 6, 0, 16, 0.1, "V"]] },
+    0x509: { n: "Charger output", d: "CHG", f: [["Protocol number (1 = V2)", 0, 0, 8], ["Available power", 1, 0, 8, 50, "W"], ["Output voltage", 2, 0, 16, 0.1, "V"], ["Output current", 4, 0, 16, 0.1, "A"], ["Remaining time", 6, 0, 16, 1, "min"]] },
+    0x510: { n: "Charger voltage-control option", d: "CHG", f: [["Voltage control offered", 0, 1, 1]] },
+    0x50A: { n: "Charger capability & errors", d: "CHG", f: [["AC capable", 0, 0, 1], ["DC capable", 0, 1, 1], ["Safe to unlatch", 0, 2, 1], ["Charging mode (0 = DC)", 0, 3, 1],
+      ["Rectifier overload", 1, 0, 1], ["Overcurrent", 1, 1, 1], ["Overvoltage", 1, 2, 1], ["Undervoltage", 1, 3, 1], ["Over-temperature", 1, 4, 1], ["CAN failure", 1, 5, 1], ["Short-circuit test failure", 1, 6, 1]] },
+  };
+  const ascii = (n, d, part) => ({ n, d, f: [[part, 0, 0, 64, "ascii"]] });
+  SPEC[0x580] = ascii("EV identification 1/2", "EV", "EV ID characters 1–8");
+  SPEC[0x581] = ascii("EV identification 2/2", "EV", "EV ID characters 9–16");
+  SPEC[0x582] = ascii("EV protocol identifier 1/2", "EV", "Protocol ID characters 1–8");
+  SPEC[0x583] = ascii("EV protocol identifier 2/2", "EV", "Protocol ID characters 9–16");
+  SPEC[0x584] = ascii("Charger identification 1/2", "CHG", "Charger ID characters 1–8");
+  SPEC[0x585] = ascii("Charger identification 2/2", "CHG", "Charger ID characters 9–16");
+  SPEC[0x586] = ascii("Charger protocol identifier 1/2", "CHG", "Protocol ID characters 1–8");
+  SPEC[0x587] = ascii("Charger protocol identifier 2/2", "CHG", "Protocol ID characters 9–16");
+  SPEC[0x588] = ascii("VIN part 1 (WMI)", "EV", "VIN characters 1–3");
+  SPEC[0x589] = ascii("VIN part 2 (VDS)", "EV", "VIN characters 4–9");
+  SPEC[0x58A] = ascii("VIN part 3 (VIS)", "EV", "VIN characters 10–17");
+
+  const PACKS = {
+    lfp: { name: "51.2 V LFP · 16S · 50 Ah · 2.56 kWh", cells: 16, Q: 50, vCv: 58.4, vLim: 60.0, R0: 0.035, R1: 0.045, tau: 90, iTerm: 2.5, iBms: 25,
+           ocv: [[0, 2.9], [.05, 3.18], [.1, 3.23], [.2, 3.27], [.3, 3.29], [.4, 3.30], [.5, 3.31], [.6, 3.32], [.7, 3.33], [.8, 3.34], [.9, 3.36], [.95, 3.40], [.98, 3.48], [1, 3.65]],
+           evId: "LEVSIM16SLFP50AH" },
+    nmc: { name: "72 V NMC · 20S · 50 Ah · 3.6 kWh", cells: 20, Q: 50, vCv: 84.0, vLim: 86.0, R0: 0.05, R1: 0.05, tau: 120, iTerm: 2.5, iBms: 25,
+           ocv: [[0, 3.0], [.05, 3.45], [.1, 3.55], [.2, 3.62], [.3, 3.68], [.4, 3.74], [.5, 3.80], [.6, 3.87], [.7, 3.94], [.8, 4.02], [.9, 4.10], [.95, 4.15], [1, 4.20]],
+           evId: "LEVSIM20SNMC50AH" },
+  };
+  const VIN = "MD9SMLT7DPR000001", CHG_ID = "T7D09SN000000123", CHG_PROT = "IS17017-31V2DC09", EV_PROT = "IS17017-31V2EV01";
+  const P_RATED = 900, I_AVAIL = 20.0, V_RATED = 120.0;
+  const STATES = ["A", "B1", "B2", "B2A", "B3", "B4", "D1", "D2", "D3", "D4", "E1", "A "];
+
+  function ocvOf(p, soc) {
+    const t = p.ocv; if (soc <= 0) return t[0][1] * p.cells; if (soc >= 1) return t[t.length - 1][1] * p.cells;
+    for (let i = 1; i < t.length; i++) if (soc <= t[i][0]) { const [x0, y0] = t[i - 1], [x1, y1] = t[i]; return (y0 + (y1 - y0) * (soc - x0) / (x1 - x0)) * p.cells; }
+  }
+  // ---------- CAN frame bits: CRC-15 and stuff bits (ISO 11898-1 classical base frame)
+  function frameInfo(id, data) {
+    const b = [0];
+    for (let i = 10; i >= 0; i--) b.push((id >> i) & 1);
+    b.push(0, 0, 0);
+    for (let i = 3; i >= 0; i--) b.push((data.length >> i) & 1);
+    for (const x of data) for (let i = 7; i >= 0; i--) b.push((x >> i) & 1);
+    let crc = 0;
+    for (const bit of b) { const nx = bit ^ ((crc >> 14) & 1); crc = (crc << 1) & 0x7fff; if (nx) crc ^= 0x4599; }
+    for (let i = 14; i >= 0; i--) b.push((crc >> i) & 1);
+    let stuff = 0, last = b[0], run = 1;
+    for (let i = 1; i < b.length; i++) {
+      if (b[i] === last) run++; else { last = b[i]; run = 1; }
+      if (run === 5) { stuff++; last = 1 - last; run = 1; }
+    }
+    return { crc, stuff, bits: b.length + stuff + 13 };   // + CRC delim, ACK slot, ACK delim, EOF 7, IFS 3
+  }
+  const u16 = v => { v = Math.max(0, Math.min(65535, Math.round(v))); return [v & 255, v >> 8]; };
+  const chars = (s, a, n) => Array.from({ length: 8 }, (_, i) => (i < n ? s.charCodeAt(a + i) || 0 : 0) & 255);
+
+  function simulate(cfg) {
+    const p = PACKS[cfg.pack || "lfp"], soc0 = cfg.soc0 ?? 0.2, DT = 0.01;
+    // storage
+    let cap = 1 << 20, n = 0;
+    let fT = new Float64Array(cap), fId = new Uint16Array(cap), fD = new Uint8Array(cap * 8), fB = new Uint8Array(cap);
+    const grow = () => { cap *= 2; const a = new Float64Array(cap); a.set(fT); fT = a; const b = new Uint16Array(cap); b.set(fId); fId = b;
+                         const c = new Uint8Array(cap * 8); c.set(fD); fD = c; const d = new Uint8Array(cap); d.set(fB); fB = d; };
+    const S = { t: [], st: [], cp: [], v: [], i: [], ireq: [], soc: [], kwh: [], p: [] };
+    const events = [], stT = [];
+    const cache = {};
+    let busFree = 0;
+    // ---------- model state
+    const m = { st: 0, cp: 11.6, pp: 0, chgTx: false, evTx: false, evLatch: false, enabled: false, evCont: false, stop: false, commStop: false,
+                incompat: true, waitAuth: true, auth: 0, vinTx: false, relays: false, ready: false, status: false, stopCtl: false, disable: false, unlock: false,
+                safe: true, confVlim: 6553.5, iReq: 0, iOut: 0, vOut: 0, soc: soc0, vp: 0, kwh: 0, cv: false, tStop: null };
+    const ev = (t, txt) => events.push({ t, txt, st: STATES[m.st] });
+    const go = (t, s, txt) => { m.st = STATES.indexOf(s); stT.push({ st: s, t }); if (txt) ev(t, txt); };
+    const vTerm = I => ocvOf(p, m.soc) + I * p.R0 + m.vp;
+    const remain = () => { const i = m.iOut > 1 ? m.iOut : Math.min(I_AVAIL, P_RATED / Math.max(vTerm(0), 1)); return Math.max(0, Math.round(((Math.max(0, 0.97 - m.soc) * p.Q) / i) * 60 + (m.soc < 0.995 ? 6 : 0))); };
+    function payload(id) {
+      switch (id) {
+        case 0x500: return [0, (m.enabled ? 1 : 0) | (m.stop ? 8 : 0) | (m.commStop ? 32 : 0), ...u16(m.iReq * 10), ...u16(p.vCv * 10), ...u16(p.vLim * 10)];
+        case 0x501: return [1, m.tStop !== null ? 100 : Math.min(99, Math.floor(m.soc * 100)), ...u16(600), ...u16(remain()), 0, 0];
+        case 0x502: return [0, 0, 0, 0, 0, 0, 0, 0];
+        case 0x503: return [1 | (m.evLatch ? 2 : 0), 0, 0, 0, 0, 0, 0, 0];
+        case 0x505: return [...u16((m.evCont ? vTerm(m.iOut) : vTerm(0)) * 10), ...u16(m.iOut * 10), 0, 0, 0, 0];
+        case 0x508: return [(m.incompat ? 4 : 0) | (m.waitAuth ? 8 : 0) | (m.auth << 4),
+                            (m.stopCtl ? 1 : 0) | (m.status ? 2 : 0) | (m.ready ? 8 : 0) | (m.disable ? 32 : 0) | (m.unlock ? 128 : 0),
+                            ...u16(V_RATED * 10), ...u16(I_AVAIL * 10), ...u16(m.confVlim * 10)];
+        case 0x509: return [1, P_RATED / 50, ...u16(m.vOut * 10), ...u16(m.iOut * 10), ...u16(m.status ? remain() : 65535)];
+        case 0x510: return [0, 0, 0, 0, 0, 0, 0, 0];
+        case 0x50A: return [2 | (m.safe ? 4 : 0), 0, 0, 0, 0, 0, 0, 0];
+        case 0x580: return chars(p.evId, 0, 8);   case 0x581: return chars(p.evId, 8, 8);
+        case 0x582: return chars(EV_PROT, 0, 8);  case 0x583: return chars(EV_PROT, 8, 8);
+        case 0x584: return chars(CHG_ID, 0, 8);   case 0x585: return chars(CHG_ID, 8, 8);
+        case 0x586: return chars(CHG_PROT, 0, 8); case 0x587: return chars(CHG_PROT, 8, 8);
+        case 0x588: return chars(VIN, 0, 3);      case 0x589: return chars(VIN, 3, 6);    case 0x58A: return chars(VIN, 9, 8);
+      }
+    }
+    function send(tk, ids) {
+      ids.sort((a, b) => a - b);
+      let t0 = Math.max(tk, busFree);
+      for (const id of ids) {
+        const d = payload(id), key = d.join(",");
+        let c = cache[id];
+        if (!c || c.key !== key) { c = cache[id] = { key, info: frameInfo(id, d) }; }
+        if (n >= cap) grow();
+        fT[n] = t0; fId[n] = id; fD.set(d, n * 8); fB[n] = c.info.bits; n++;
+        t0 += c.info.bits * BIT_S;
+      }
+      busFree = t0;
+    }
+    // ---------- timeline (ideal: fixed reaction times, no faults, no jitter)
+    let T = { plug: 1.0 }, k = 0, tEnd = Infinity;
+    go(0, "A", "Power-up self-test passed (relay feedback, insulation measurement, sensors); PE present; ring steady green");
+    while (true) {
+      const t = +(k * DT).toFixed(2); const at = x => x !== undefined && t >= x - 1e-6;
+      if (t > tEnd) break;
+      const ms = Math.round(t * 1000) % 100;
+      const S_ = STATES[m.st];
+      // ---- sequence (Draft V2 Annex EE)
+      if (S_ === "A" && at(T.plug) && !T.done) { m.cp = 9.0; m.pp = 1; m.chgTx = true; T.chg0 = t;
+        go(t, "B1", "Plug-in: CP 11.6 → 9.0 V (Wait band), PP-R 150 Ω detected; charger starts 508H / 509H / 510H / 50AH every 100 ms (incompatible = 1, wait-for-auth = 1, safe to unlatch = 1) and 584H–587H every 1 s"); T.evTx = +(t + 0.25).toFixed(2); }
+      if (S_ === "B1" && at(T.evTx)) { m.evTx = true; m.vinTx = true; go(t, "B2", "Scooter starts 500H–503H, 505H, 580H–583H and VIN 588H–58AH every 100 ms; handshake timer 6 s"); T.hs = +(t + 0.10).toFixed(2); }
+      if (S_ === "B2" && at(T.hs)) { m.incompat = false; m.confVlim = p.vLim;
+        go(t, "B2A", `Handshake passed: protocol 1 (V2), mode DC, voltage limit ${p.vLim.toFixed(1)} V ≤ 120 V → 508H B0 b2 = 0, confirmed limit set; authentication starts (508H B0 b3 = 1)`); T.vin = +(t + 0.10).toFixed(2); }
+      if (S_ === "B2A" && at(T.vin) && m.auth === 0) { m.auth = 3; ev(t, `VIN ${VIN} received (588H WMI ${VIN.slice(0, 3)} · 589H VDS ${VIN.slice(3, 9)} · 58AH VIS ${VIN.slice(9)}) → 508H auth status 3 (in progress)`); T.ok = +(t + 0.30).toFixed(2); }
+      if (S_ === "B2A" && at(T.ok) && m.auth === 3) { m.auth = 2; ev(t, "VIN found in the paired list (no owner action) → 508H auth status 2 (success); scooter stops sending 588H–58AH"); T.vinOff = +(t + 0.10).toFixed(2); T.b3 = +(t + 0.30).toFixed(2); }
+      if (T.vinOff && at(T.vinOff) && m.vinTx) m.vinTx = false;
+      if (S_ === "B2A" && at(T.b3)) { m.evLatch = true; go(t, "B3", "Scooter locks its inlet latch (300 ms) and reports 503H B0 b1 = 1"); T.en = +(t + 0.10).toFixed(2); }
+      if (S_ === "B3" && at(T.en)) { m.enabled = true; m.cp = 5.8; go(t, "B4", "Scooter sets 500H B1 b0 charging enabled = 1; CP → 5.8 V (Permission band)"); T.d1 = +(t + 0.05).toFixed(2); }
+      if (S_ === "B4" && at(T.d1)) { m.safe = false; m.vOut = 9.2; go(t, "D1", "Start condition: immediate mode → short-circuit test (R3 = 1000 Ω gives 9.2 V); 50AH safe to unlatch = 0"); T.iso = +(t + 0.5).toFixed(2); }
+      if (S_ === "D1" && at(T.iso) && !T.isoS) { T.isoS = 1; m.vOut = 0; ev(t, "R3 test passed (9.2 V within 3–15 V); polarity correct; insulation measurement started"); T.rdy = +(t + 1.5).toFixed(2); }
+      if (S_ === "D1" && T.isoS && at(T.rdy)) { m.ready = true; go(t, "D2", "Insulation 5.0 MΩ > 12 kΩ (100 Ω/V); 2 s test complete → 508H B1 b3 ready = 1"); T.cont = +(t + 0.5).toFixed(2); }
+      if (S_ === "D2" && !m.evCont && at(T.cont)) { m.evCont = true; m.iReq = Math.min(p.iBms, I_AVAIL); ev(t, `Scooter closes its battery contactor and requests ${m.iReq.toFixed(1)} A (500H); 505H reports ${vTerm(0).toFixed(1)} V`); T.match = +(t + 0.10).toFixed(2); }
+      if (S_ === "D2" && m.evCont && !m.relays && !T.matched && at(T.match)) { T.matched = 1; m.vOut = vTerm(0); ev(t, `Charger output matched to the 505H battery voltage (${m.vOut.toFixed(1)} V at 100 V/s)`); T.rel = +(t + 0.05).toFixed(2); }
+      if (S_ === "D2" && T.rel && at(T.rel) && !m.relays) { m.relays = true; m.status = true; go(t, "D3", "Relays closed, feedback OK → 508H B1 b1 status = 1 (charging); current ramps at 20 A/s"); }
+      if (S_ === "D3" && !T.atSet && m.iOut > 0 && Math.abs(m.iOut - Math.min(m.iReq, I_AVAIL, P_RATED / Math.max(m.vOut, 1))) < 0.05) { T.atSet = 1; ev(t, `Current at set-point ${m.iOut.toFixed(1)} A (${(m.iOut * m.vOut).toFixed(0)} W, power-limited to 900 W as advertised in 509H)`); }
+      if (S_ === "D4") {
+        if (m.iOut < 1 && m.relays) { m.relays = false; m.status = false; ev(t, "Current < 1 A → output relays open; 508H B1 b1 status = 0 (stop control stays 1 until the scooter has stopped)"); T.weld = +(t + 0.15).toFixed(2); T.evOpen = +(t + 0.3).toFixed(2); }
+        if (T.weld && at(T.weld) && !T.weldOk) { T.weldOk = 1; ev(t, `Weld check: ${m.vOut.toFixed(1)} V across each open pole → both contacts open`); }
+        if (T.evOpen && at(T.evOpen) && m.evCont) { m.evCont = false; m.enabled = false; m.stop = false; m.stopCtl = false; m.cp = 9.0; ev(t, "Scooter opens its contactor; 500H B1 b0 enabled = 0, b3 stop = 0; charger 508H B1 b0 stop control = 0; CP back to Wait band; output discharging"); }
+        if (!m.evCont && T.weldOk && m.vOut <= 10 && at(+(T.evOpen + 0.2).toFixed(2))) { m.safe = true; m.ready = false; m.unlock = true;
+          go(t, "E1", `Output ${m.vOut.toFixed(0)} V, I = 0 → 50AH B0 b2 safe to unlatch = 1; 508H B1 b7 unlock request = 1, b3 ready = 0`); T.unl = +(t + 0.3).toFixed(2); }
+      }
+      if (S_ === "E1" && m.evLatch && at(T.unl)) { m.evLatch = false; m.unlock = false; m.commStop = true;
+        ev(t, `Scooter unlatches (503H B0 b1 = 0) and sets 500H B1 b5 communication stop; session stored: ${m.kwh.toFixed(3)} kWh, ${((T.stop0 - T.d3s) / 60).toFixed(1)} min in D3`); T.unplug = +(t + 3.0).toFixed(2); }
+      if (S_ === "E1" && T.unplug && at(T.unplug)) { m.cp = 11.6; m.pp = 0; m.chgTx = false; m.evTx = false; T.done = 1; go(t, "A ", "User unplugs: CP 11.6 V, PP open → both nodes stop CAN transmission; ready for next session"); tEnd = t + 1.0; }
+      if (S_ === "D3" && T.d3s === undefined) T.d3s = t;
+      // ---- EV BMS (every 100 ms at +50 ms offset, before its frames)
+      if (ms === 50 && STATES[m.st] === "D3") {
+        const vt = vTerm(m.iOut);
+        const iCc = Math.min(I_AVAIL, p.iBms, Math.floor(((P_RATED - 5) / Math.max(vt, 1)) * 10) / 10);
+        const iCv = (p.vCv - ocvOf(p, m.soc) - m.vp) / p.R0;
+        let ir = Math.max(0, Math.floor(Math.min(iCc, iCv) * 10) / 10);
+        if (!m.cv && iCv < iCc) { m.cv = true; ev(t, `CV phase: terminal ${p.vCv.toFixed(1)} V reached at SoC ${(m.soc * 100).toFixed(1)} %; current tapers`); }
+        if (m.cv && ir <= p.iTerm) { m.stop = true; ir = 0; m.tStop = t; T.stop0 = t; m.stopCtl = true;
+          go(t, "D4", `I_req fell to ${p.iTerm.toFixed(1)} A (C/20): scooter sets 500H B1 b3 stop = 1, I_req = 0 → charger 508H B1 b0 stop control = 1, ramp down at 100 A/s`); }
+        m.iReq = ir;
+      }
+      // ---- charger power stage (ideal slew 20 A/s up, 100 A/s down; clamps to 900 W and 20 A)
+      if (m.relays && m.evCont) {
+        const lim = Math.min(m.iReq, I_AVAIL, P_RATED / Math.max(m.vOut, 1));
+        m.iOut = m.iOut < lim ? Math.min(lim, m.iOut + 20 * DT) : Math.max(lim, m.iOut - 100 * DT);
+        m.soc += m.iOut * DT / 3600 / p.Q;
+        m.vp += DT * (m.iOut * p.R1 - m.vp) / p.tau;
+        m.vOut = vTerm(m.iOut);
+        m.kwh += m.vOut * m.iOut * DT / 3.6e6;
+      } else {
+        m.iOut = 0;
+        m.vp += DT * (-m.vp) / p.tau;
+        if (m.evCont && m.relays) m.vOut = vTerm(0);
+        else if (STATES[m.st] === "D4" || STATES[m.st] === "E1") m.vOut *= Math.exp(-DT / 0.15);
+        else if (STATES[m.st] !== "D1" && STATES[m.st] !== "D2") m.vOut = 0;
+      }
+      // ---- bus
+      const q = [];
+      if (m.chgTx && ms === 0) { q.push(0x508, 0x509, 0x510, 0x50A); if (Math.round((t - T.chg0) * 10) % 10 === 0) q.push(0x584, 0x585, 0x586, 0x587); }
+      if (m.evTx && ms === 50) { q.push(0x500, 0x501, 0x502, 0x503, 0x505, 0x580, 0x581, 0x582, 0x583); if (m.vinTx) q.push(0x588, 0x589, 0x58A); }
+      if (q.length) send(t, q);
+      // ---- samples (100 ms)
+      if (ms === 0) { S.t.push(t); S.st.push(m.st); S.cp.push(m.cp); S.v.push(m.vOut); S.i.push(m.iOut); S.ireq.push(m.iReq); S.soc.push(m.soc); S.kwh.push(m.kwh); S.p.push(m.vOut * m.iOut); }
+      k++;
+    }
+    const states = stT.map((s, i) => ({ st: s.st, t0: s.t, t1: i + 1 < stT.length ? stT[i + 1].t : tEnd }));
+    return { pack: p, soc0, frames: { t: fT.subarray(0, n), id: fId.subarray(0, n), d: fD.subarray(0, n * 8), bits: fB.subarray(0, n), n }, samples: S, events, states, tEnd };
+  }
+  return { simulate, SPEC, PACKS, frameInfo, STATES, BIT_S };
+})();
+if (typeof module !== "undefined") module.exports = CANSim;
+
+{
+const $ = id => document.getElementById(id);
+const SP = CANSim.SPEC, ST = CANSim.STATES;
+const H2 = b => b.toString(16).toUpperCase().padStart(2, "0"), IDH = id => id.toString(16).toUpperCase() + "H";
+const fmtT = t => t.toFixed(6), hm = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + " h " : "") + m + " min"; };
+const isChg = id => SP[id] && SP[id].d === "CHG";
+const STDESC = { "A": "Idle, CAN silent", "B1": "Detection", "B2": "Handshake", "B2A": "VIN authentication", "B3": "Latching", "B4": "Waiting for permission", "D1": "Short-circuit test",
+  "D2": "Energy-transfer start", "D3": "Energy transfer", "D4": "Termination", "E1": "Safe to unlatch, end", "A ": "Unplugged, idle" };
+const ROWS = [["c", [0x508]], ["c", [0x509]], ["c", [0x510]], ["c", [0x50A]], ["c", [0x584, 0x585, 0x586, 0x587]], ["e", [0x500]], ["e", [0x501]], ["e", [0x502]], ["e", [0x503]], ["e", [0x505]], ["e", [0x580, 0x581, 0x582, 0x583]], ["e", [0x588, 0x589, 0x58A]]];
+const ROWOF = {}; ROWS.forEach((r, i) => r[1].forEach(id => ROWOF[id] = i));
+let R, F, IDX = {}, cur = 0, playing = false, sel = -1, follow = true, view = -1, last = 0, filt = 0, dl = null;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function ub(a, x, lo = 0, hi = a.length) { while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= x) lo = m + 1; else hi = m; } return lo; }
+const fAt = t => ub(F.t, t, 0, F.n) - 1;
+const bytes = i => F.d.subarray(i * 8, i * 8 + 8);
+function field(d, f) {
+  const [n, b, bit, len, sc = 1, u = ""] = f;
+  if (sc === "ascii") return { raw: null, v: Array.from(d).map(x => x >= 32 && x < 127 ? String.fromCharCode(x) : "·").join("") };
+  const raw = len < 8 ? (d[b] >> bit) & ((1 << len) - 1) : len === 8 ? d[b] : d[b] | (d[b + 1] << 8);
+  const v = raw * sc; return { raw, v: len === 1 ? (raw ? "1" : "0") : len < 8 ? String(raw) : (sc < 1 ? v.toFixed(1) : String(v)) + (u ? " " + u : "") };
+}
+const fv = (id, d, k) => field(d, SP[id].f[k]).v;
+function short(id, d) {
+  const g = k => fv(id, d, k);
+  const AUTH = ["pending", "failed", "success", "in progress"];
+  switch (id) {
+    case 0x500: return `enabled ${g(6)} · stop ${g(8)} · EV errors ${H2(d[0])} · I_req ${g(10)} · V_target ${g(11)} · V_limit ${g(12)}`;
+    case 0x501: return `protocol ${g(0)} · SoC ${g(1)} · max ${g(2)} · est ${g(3)}`;
+    case 0x502: return `voltage control ${g(0)}`;
+    case 0x503: return `mode DC ${g(0)} · EV latch ${g(1)} · EV error ${g(2)}`;
+    case 0x505: return `battery ${g(0)} · current ${g(1)}`;
+    case 0x508: return `incompatible ${g(2)} · auth ${AUTH[(d[0] >> 4) & 7] || (d[0] >> 4) & 7} · ready ${g(7)} · status ${g(6)} · stop ${g(5)} · unlock ${g(10)} · avail ${g(12)} · V_limit ${g(13)}`;
+    case 0x509: return `power ${g(1)} · V ${g(2)} · I ${g(3)} · remaining ${g(4)}`;
+    case 0x510: return `voltage control ${g(0)}`;
+    case 0x50A: return `DC ${g(1)} · AC ${g(0)} · safe to unlatch ${g(2)} · errors ${H2(d[1])}`;
+  }
+  return "“" + field(d, SP[id].f[0]).v.replace(/·+$/, "") + "”";
+}
+
+function run() {
+  $("now").textContent = "Simulating…";
+  setTimeout(() => {
+    R = CANSim.simulate({ pack: $("pack").value, soc0: +$("soc").value / 100 }); F = R.frames;
+    const cnt = {}; for (let i = 0; i < F.n; i++) cnt[F.id[i]] = (cnt[F.id[i]] || 0) + 1;
+    IDX = {}; const pos = {}; for (const id in cnt) { IDX[id] = new Int32Array(cnt[id]); pos[id] = 0; }
+    for (let i = 0; i < F.n; i++) { const id = F.id[i]; IDX[id][pos[id]++] = i; }
+    const d3 = R.states.find(s => s.st === "D3"); let bits = 0; for (let i = fAt(d3.t0 + 60); i >= 0 && F.t[i] > d3.t0 + 59; i--) bits += F.bits[i];
+    let sb = 0, mn = 999, mx = 0; for (let i = 0; i < F.n; i++) { const b = F.bits[i]; if (b < mn) mn = b; if (b > mx) mx = b; }
+    $("kpis").innerHTML = [[hm(R.tEnd), "session, plug-in to unplug"], [F.n.toLocaleString("en-US"), "frames on the bus"], [(bits * CANSim.BIT_S * 100).toFixed(2) + " %", "bus load while charging"],
+      [R.samples.kwh.at(-1).toFixed(2) + " kWh", "delivered to the pack"], [mn * 2 + "–" + mx * 2 + " µs", "per frame on the wire"]].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("");
+    $("filt").innerHTML = `<option value="0">All IDs</option>` + Object.keys(cnt).map(Number).sort((a, b) => a - b).map(id => `<option value="${id}">${IDH(id)} · ${SP[id].n}</option>`).join("");
+    $("chips").innerHTML = R.states.map((s, i) => `<button class="chip" data-i="${i}">${s.st.trim()} · ${s.t0 < 600 ? s.t0.toFixed(2) + " s" : hm(s.t0)}</button>`).join("");
+    $("events").innerHTML = R.events.map((e, i) => `<div data-i="${i}"><span class="mono">${e.t < 600 ? e.t.toFixed(3) + " s" : hm(e.t)}</span><b>${e.st.trim()}</b><span>${e.txt}</span></div>`).join("");
+    $("chartnote").textContent = `${R.pack.name}, start SoC ${Math.round(R.soc0 * 100)} %. Tap the chart to jump. CV phase and stop come from the illustrative BMS model (C/20 termination).`;
+    cur = 0.95; sel = -1; follow = true; drawChart(); render(); if (!reduce) setPlay(true);
+  }, 30);
+}
+
+function speedNow() {
+  const v = $("speed").value; if (v !== "auto") return +v;
+  const d3 = R.states.find(s => s.st === "D3"); return (cur > d3.t0 + 3 && cur < d3.t1 - 3) ? 600 : 1;
+}
+function setPlay(p) { playing = p; $("play").textContent = p ? "Pause" : "Play"; if (p) { last = performance.now(); if (cur >= R.tEnd) cur = 0; requestAnimationFrame(tick); } }
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  cur = Math.min(R.tEnd, cur + dt * speedNow()); if (cur >= R.tEnd) setPlay(false);
+  render(); if (playing) requestAnimationFrame(tick);
+}
+function stateAt(t) { let s = R.states[0]; for (const x of R.states) if (x.t0 <= t) s = x; return s; }
+
+// ---------- bus picture
+function drawBus() {
+  const svg = $("bus"), W = svg.clientWidth, Hh = svg.clientHeight; if (!W) return;
+  const nar = W < 560, nw = nar ? 66 : Math.max(92, Math.min(170, W * 0.17)), x0 = nw + (nar ? 48 : 60), x1 = W - nw - 12, pw = nar ? 44 : 58, top = 26, rh = (Hh - top - 46) / ROWS.length;
+  const s = stateAt(cur), si = R.samples, k = Math.max(0, Math.min(si.t.length - 1, Math.floor(cur * 10)));
+  const spd = playing ? speedNow() : 1, travel = Math.min(0.7, (x1 - x0 - pw) * 0.1 / (pw + 14)), win = travel * spd, flow = playing && win > 1.2;
+  let h = `<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>`;
+  const node = (x, cls, t1, l1, l2) => `<g><rect x="${x}" y="8" width="${nw}" height="${Hh - 16}" rx="12" fill="var(--${cls}S)" stroke="var(--${cls})"/>
+    <text x="${x + 10}" y="30" class="g" font-weight="600" font-size="14" fill="var(--ink)">${t1}</text>
+    <text x="${x + 10}" y="${Hh - 42}" font-size="12" fill="var(--muted)">${l1}</text><text x="${x + 10}" y="${Hh - 24}" class="m" font-size="13" fill="var(--ink)">${l2}</text></g>`;
+  h += node(6, "ev", nar ? "Scooter" : "Scooter BMS", nar ? "SoC" : "SoC · I_req", (si.soc[k] * 100).toFixed(1) + "%" + (nar ? "" : " · " + si.ireq[k].toFixed(1) + "A"));
+  h += node(W - nw - 6, "chg", nar ? "Charger" : "T7-D09 charger", "Output", nar ? si.i[k].toFixed(1) + "A" : si.v[k].toFixed(1) + "V " + si.i[k].toFixed(1) + "A");
+  const i1c = fAt(cur);
+  ROWS.forEach(([c, ids], r) => {
+    const y = top + r * rh + rh / 2, col = c === "c" ? "chg" : "ev";
+    const lt = lastT(ids, i1c), act = flow && lt >= 0 && cur - lt < 0.3 * spd, off = ((performance.now() / 25) % 12) * (c === "c" ? 1 : -1);
+    h += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="${act ? `var(--${col})` : "var(--line)"}" stroke-width="${act ? 4 : 2}" ${act ? `stroke-dasharray="6 6" stroke-dashoffset="${off.toFixed(1)}"` : ""}/>`;
+    h += `<text x="${nw + 14}" y="${y + 4}" class="m" font-size="11" fill="var(--muted)">${IDH(ids[0])}${ids.length > 1 ? "…" : ""}</text>`;
+  });
+  const busY = Hh - 30;
+  h += `<line x1="${nw + 6}" x2="${W - nw - 6}" y1="${busY - 3}" y2="${busY - 3}" stroke="var(--ink)" stroke-width="2"/><line x1="${nw + 6}" x2="${W - nw - 6}" y1="${busY + 3}" y2="${busY + 3}" stroke="var(--muted)" stroke-width="2"/>`;
+  h += `<text x="${W / 2}" y="${busY + 20}" text-anchor="middle" font-size="${nar ? 11 : 12}" fill="var(--muted)">${nar ? "" : "CAN_H / CAN_L · 120 Ω each end · "}500 kbit/s · CP ${si.cp[k].toFixed(1)} V</text>`;
+  if (!flow) {
+    const i1 = fAt(cur), seen = {}; for (let i = i1; i >= 0 && cur - F.t[i] < win; i--) {
+      const id = F.id[i], r = ROWOF[id]; if (r === undefined) continue;
+      const grp = ROWS[r][1].length > 1;                       // 580H–583H etc. go out back to back: one pill per burst
+      if (grp) { if (seen[r] !== undefined && seen[r] - F.t[i] < 0.02) continue; seen[r] = F.t[i]; }
+      const y = top + r * rh + rh / 2, a = (cur - F.t[i]) / win, c = isChg(id), x = c ? x1 - (x1 - x0 - pw) * a - pw : x0 + (x1 - x0 - pw) * a;
+      h += `<g opacity="${1 - a * 0.6}"><rect x="${x}" y="${y - 9}" width="${pw}" height="18" rx="9" fill="var(--${c ? "chg" : "ev"})"/><text x="${x + pw / 2}" y="${y + 4}" text-anchor="middle" class="m" font-size="${nar ? 10 : 11}" font-weight="600" fill="${c ? "#04140c" : "#fff"}">${grp ? IDH(ROWS[r][1][0]) + "…" : IDH(id)}</text></g>`;
+    }
+  } else h += `<text x="${W / 2}" y="${top - 8}" text-anchor="middle" font-size="12" fill="var(--muted)">${spd}× · tracks show live traffic (${Math.round(70 * spd).toLocaleString()} frames per real second)</text>`;
+  svg.innerHTML = h;
+  const st = s.st.trim();
+  $("now").innerHTML = `<b>${st}</b><span>${STDESC[s.st]}</span><span class="mono">t = ${cur < 600 ? cur.toFixed(3) + " s" : hm(cur) + " (" + cur.toFixed(1) + " s)"}</span><span class="small">speed ${speedNow()}×</span>`;
+}
+function lastT(ids, i1) { let t = -1; for (const id of ids) { const a = IDX[id]; if (!a) continue; const j = ub(a, i1) - 1; if (j >= 0 && F.t[a[j]] > t) t = F.t[a[j]]; } return t; }
+
+// ---------- trace + decoder
+function rowsAround() {
+  let i = view >= 0 && !follow ? view : fAt(cur), out = [];
+  const N = innerWidth < 600 ? 8 : 14; while (i >= 0 && out.length < N) { if (!filt || F.id[i] === filt) out.push(i); i--; }
+  return out.reverse();
+}
+function renderTrace() {
+  const rs = rowsAround();
+  $("trace").innerHTML = `<div class="row h"><span class="num">Time (s)</span><span>ID</span><span class="dlc">Dir DLC</span><span class="hex">Data</span><span class="dec">Decoded</span></div>` +
+    rs.map(i => { const id = F.id[i], c = isChg(id), d = bytes(i);
+      return `<div class="row${i === sel ? " sel" : ""}" tabindex="0" data-i="${i}"><span class="num mono">${fmtT(F.t[i])}</span><span><span class="tag ${c ? "c" : "e"}">${IDH(id)}</span></span><span class="dlc mono">${c ? "Tx" : "Rx"} 8</span><span class="mono hex">${Array.from(d, H2).join(" ")}</span><span class="dec">${short(id, d)}</span></div>`; }).join("") ||
+    `<p class="small">No frames yet: the bus is silent until the connector is plugged in (state A).</p>`;
+  $("tinfo").textContent = rs.length ? `frames ${(rs[0] + 1).toLocaleString()}–${(rs.at(-1) + 1).toLocaleString()} of ${F.n.toLocaleString()} · Tx/Rx seen from the charger` : "";
+  if (sel < 0 || follow && playing) { const i = rs.length ? rs.at(-1) : -1; if (i >= 0) renderDec(i); else $("dec").innerHTML = `<p class="small">Select a frame in the trace.</p>`; }
+}
+const PAL = ["#f2c14e", "#f78154", "#4d9de0", "#7bc96f", "#c792ea", "#e15a97", "#59c3c3", "#a1887f", "#9ccc65", "#ffb74d"];
+function renderDec(i) {
+  const id = F.id[i], d = bytes(i), sp = SP[id], c = isChg(id), info = CANSim.frameInfo(id, Array.from(d));
+  const a = IDX[id], j = ub(a, i) - 1, prev = j > 0 ? F.t[a[j - 1]] : null;
+  const own = Array(64).fill(-1);
+  sp.f.forEach((f, k) => { const [, b, bit, len] = f; for (let q = 0; q < Math.min(len, 64); q++) { const B = b + ((bit + q) >> 3), bb = (bit + q) & 7; if (B < 8) own[B * 8 + bb] = k; } });
+  let g = `<div class="bh"></div>` + [7, 6, 5, 4, 3, 2, 1, 0].map(b => `<div class="bh">b${b}</div>`).join("");
+  for (let B = 0; B < 8; B++) { g += `<div class="mono bh">B${B} ${H2(d[B])}</div>`; for (let b = 7; b >= 0; b--) { const k = own[B * 8 + b]; g += `<div class="mono bit" style="${k >= 0 ? `background:${PAL[k % 10]}55;outline:1px solid ${PAL[k % 10]}` : ""}">${(d[B] >> b) & 1}</div>`; } }
+  const loc = ([, b, bit, len, sc]) => sc === "ascii" ? "B0–B7" : len === 1 ? `B${b} b${bit}` : len < 8 ? `B${b} b${bit}–${bit + len - 1}` : len === 8 ? `B${b}` : `B${b}–B${b + 1} LE`;
+  $("dec").innerHTML = `<p style="margin:0"><span class="tag ${c ? "c" : "e"}">${IDH(id)}</span> <b>${sp.n}</b></p>
+    <p class="small" style="margin:4px 0 0">${c ? "Charger → scooter (Tx)" : "Scooter → charger (Rx)"} · t = ${fmtT(F.t[i])} s${prev !== null ? ` · Δt ${((F.t[i] - prev) * 1000).toFixed(3)} ms` : ""}</p>
+    <div class="bits">${g}</div>
+    <table><thead><tr><th>Signal</th><th>Where</th><th>Raw</th><th>Value</th></tr></thead><tbody>${sp.f.map((f, k) => { const x = field(d, f);
+      return `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PAL[k % 10]};margin-right:6px"></span>${f[0]}</td><td class="mono">${loc(f)}</td><td class="r mono">${x.raw === null ? "" : x.raw}</td><td class="r mono">${x.v}</td></tr>`; }).join("")}</tbody></table>
+    <p class="small">Base frame, 11-bit ID ${IDH(id)} (0x${id.toString(16).toUpperCase().padStart(3, "0")}), DLC 8 · CRC-15 0x${info.crc.toString(16).toUpperCase().padStart(4, "0")} · ${info.stuff} stuff bits · ${info.bits} bits incl. EOF and inter-frame space · ${info.bits * 2} µs on the wire.</p>`;
+}
+
+// ---------- signals, messages, events
+function latest(id) { const a = IDX[id]; if (!a) return null; const j = ub(a, fAt(cur)) - 1; return j >= 0 ? a[j] : null; }
+function renderSig() {
+  const kv = (ids, keep) => { let h = ""; for (const id of ids) { const i = latest(id); SP[id].f.forEach((f, k) => { if (keep[id] && !keep[id].includes(k)) return; h += `<span>${IDH(id)} ${f[0]}</span><span>${i === null ? "—" : field(bytes(i), f).v}</span>`; }); } return h; };
+  $("kvEv").innerHTML = kv([0x500, 0x501, 0x503], { 0x500: [0, 1, 3, 5, 6, 7], 0x501: [1, 3], 0x503: [0, 1] });
+  $("kvCh").innerHTML = kv([0x508, 0x509, 0x50A], { 0x508: [3, 4, 5, 6, 8, 9], 0x509: [1, 2, 3, 4], 0x50A: [1, 2] });
+  const i1 = fAt(cur);
+  $("msgs").innerHTML = `<thead><tr><th>ID</th><th>Message</th><th>Count</th><th>Period</th><th>Last data</th></tr></thead><tbody>` + Object.keys(IDX).map(Number).sort((a, b) => a - b).map(id => {
+    const a = IDX[id], j = ub(a, i1); const per = j >= 2 ? ((F.t[a[j - 1]] - F.t[a[j - 2]]) * 1000).toFixed(1) + " ms" : j === 1 ? "once" : "—";
+    return `<tr data-id="${id}"><td><span class="tag ${isChg(id) ? "c" : "e"}">${IDH(id)}</span></td><td>${SP[id].n}</td><td class="r mono">${j.toLocaleString()}</td><td class="r mono">${per}</td><td class="mono">${j ? Array.from(bytes(a[j - 1]), H2).join(" ") : "—"}</td></tr>`; }).join("") + `</tbody>`;
+  const ev = $("events").children; let ci = -1; R.events.forEach((e, i) => { if (e.t <= cur + 1e-9) ci = i; });
+  for (let i = 0; i < ev.length; i++) ev[i].className = i < ci ? "past" : i === ci ? "cur" : "";
+  [...$("chips").children].forEach((b, i) => b.classList.toggle("on", R.states[i] === stateAt(cur)));
+  $("scrub").value = Math.round(cur / R.tEnd * 10000);
+}
+function render() { if (!R) return; drawBus(); renderTrace(); renderSig(); drawCursor(); }
+
+// ---------- chart
+let base = null; const probe = document.createElement("span"); probe.hidden = true; document.body.appendChild(probe);
+const col = v => { probe.style.color = `var(--${v})`; return getComputedStyle(probe).color; };
+function drawChart() {
+  const cv = $("chart"), W = cv.clientWidth, Hh = cv.clientHeight; if (!W || !R) return;
+  const dpr = devicePixelRatio || 1; base = document.createElement("canvas"); base.width = W * dpr; base.height = Hh * dpr;
+  const g = base.getContext("2d"); g.scale(dpr, dpr);
+  const ink = col("ink"), mut = col("muted"), line = col("line"), cg = col("chg"), ce = col("ev"), mist = col("mist");
+  const L = 44, Rr = W - 44, T = 14, B = Hh - 28, S = R.samples, n = S.t.length, vMax = Math.ceil((R.pack.vLim + 5) / 20) * 20, iMax = 24;
+  const X = t => L + (Rr - L) * t / R.tEnd;
+  g.font = "12px Inter"; g.fillStyle = mut; g.strokeStyle = line; g.lineWidth = 1;
+  for (let q = 0; q <= 4; q++) { const y = B - (B - T) * q / 4; g.beginPath(); g.moveTo(L, y); g.lineTo(Rr, y); g.stroke(); g.textAlign = "right"; g.fillText((vMax * q / 4).toFixed(0) + " V", L - 4, y + 4); g.textAlign = "left"; g.fillText((iMax * q / 4).toFixed(0) + " A", Rr + 4, y + 4); }
+  const mins = R.tEnd / 60, step = mins > 120 ? 30 : 15; g.textAlign = "center";
+  for (let m = 0; m <= mins; m += step) g.fillText(m + " min", X(m * 60), B + 18);
+  g.fillStyle = mist; g.beginPath(); g.moveTo(X(0), B);
+  for (let px = L; px <= Rr; px++) { const k = Math.min(n - 1, Math.floor((px - L) / (Rr - L) * (n - 1))); g.lineTo(px, B - (B - T) * S.soc[k]); } g.lineTo(Rr, B); g.fill();
+  const plot = (arr, mx, col) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); for (let px = L; px <= Rr; px++) { const k = Math.min(n - 1, Math.floor((px - L) / (Rr - L) * (n - 1))); const y = B - (B - T) * arr[k] / mx; px === L ? g.moveTo(px, y) : g.lineTo(px, y); } g.stroke(); };
+  plot(S.v, vMax, ce); plot(S.i, iMax, cg);
+  g.textAlign = "left"; g.font = "600 12px Inter"; g.fillStyle = ce; g.fillText("Voltage at connector", L + 8, T + 14); g.fillStyle = cg; g.fillText("Current", L + 150, T + 14); g.fillStyle = mut; g.fillText("SoC (shaded, 0–100 %)", L + 220, T + 14);
+  base.meta = { L, Rr, X };
+}
+function drawCursor() {
+  const cv = $("chart"); if (!base) return; const W = cv.clientWidth, Hh = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(base, 0, 0); g.scale(dpr, dpr);
+  const x = base.meta.X(cur); g.strokeStyle = col("ink"); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 8); g.lineTo(x, Hh - 26); g.stroke();
+}
+
+// ---------- export
+function lines(i0, i1, fmt, pick) {
+  const out = []; const now = new Date();
+  if (fmt === "asc") out.push(`date ${now.toDateString()} ${now.toTimeString().slice(0, 8)}.000`, "base hex  timestamps absolute", "no internal events logged", `Begin Triggerblock ${now.toDateString()}`, "   0.000000 Start of measurement");
+  else out.push("time_s,id,direction,dlc,data,decoded,bits_on_wire");
+  for (let i = i0; i <= i1; i++) { if (pick && !pick(i)) continue; const id = F.id[i], d = Array.from(bytes(i), H2).join(" "), dir = isChg(id) ? "Tx" : "Rx";
+    out.push(fmt === "asc" ? `${F.t[i].toFixed(6).padStart(11)} 1  ${id.toString(16).toUpperCase().padEnd(15)} ${dir}   d 8 ${d}` : `${F.t[i].toFixed(6)},${IDH(id)},${dir},8,${d},"${short(id, bytes(i)).replace(/"/g, "'")}",${F.bits[i]}`); }
+  if (fmt === "asc") out.push("End TriggerBlock");
+  return out.join("\n") + "\n";
+}
+function condensedPick() { const prev = {}, lastKeep = {}; return i => { const id = F.id[i], k = Array.from(bytes(i)).join(","), t = F.t[i];
+  const keep = prev[id] !== k || !(t - (lastKeep[id] ?? -1e9) < 60); prev[id] = k; if (keep) lastKeep[id] = t; return keep; }; }
+function buildExport(kind) {
+  const i1 = Math.max(0, fAt(cur)), win = kind.startsWith("w");
+  const fmt = kind.endsWith("asc") ? "asc" : "csv";
+  const txt = win ? lines(Math.max(0, i1 - 1999), i1, fmt) : lines(0, F.n - 1, fmt, condensedPick());
+  const name = `T7-D09_ideal_CAN_${R.pack === CANSim.PACKS.lfp ? "LFP" : "NMC"}_${win ? "window_" + cur.toFixed(0) + "s" : "condensed"}${fmt === "asc" ? ".asc.txt" : ".csv"}`;
+  return { txt, name };
+}
+function setupExport() {
+  const ks = [["wcsv", "Window · CSV"], ["wasc", "Window · ASC"], ["ccsv", "Condensed · CSV"], ["casc", "Condensed · ASC"]];
+  $("exp").innerHTML = ks.map(([k, l]) => `<button data-k="${k}">${dl ? "Save " : "Copy "}${l}</button>`).join("");
+}
+$("exp").addEventListener("click", async e => {
+  const k = e.target.dataset && e.target.dataset.k; if (!k) return; const { txt, name } = buildExport(k); const n = txt.split("\n").length - 2;
+  if (dl) { try { await dl.save({ filename: name, data: new Blob([txt]) }); $("expmsg").textContent = `Saved ${name} (${n.toLocaleString()} lines).`; return; }
+    catch (err) { if (err && err.code === "declined") { $("expmsg").textContent = "Save cancelled."; return; } } }
+  try { await navigator.clipboard.writeText(txt); $("expmsg").textContent = `Copied ${n.toLocaleString()} lines to the clipboard.`; $("expbox").hidden = true; }
+  catch { const b = $("expbox"); b.hidden = false; b.value = txt.length > 400000 ? txt.slice(0, 400000) + "\n… (truncated in this box)" : txt; b.select(); $("expmsg").textContent = "Clipboard blocked here: the text is in the box below."; }
+});
+
+// ---------- events
+$("play").onclick = () => setPlay(!playing);
+const stepTo = d => { setPlay(false); follow = true; let i = fAt(cur) + (d > 0 ? 1 : 0); if (d < 0) i = Math.max(0, fAt(cur) - (sel === fAt(cur) ? 1 : 0)); i = Math.max(0, Math.min(F.n - 1, i)); cur = F.t[i]; sel = i; render(); renderDec(i); };
+$("fwd").onclick = () => stepTo(1); $("back").onclick = () => stepTo(-1);
+$("scrub").oninput = e => { cur = +e.target.value / 10000 * R.tEnd; follow = true; render(); };
+$("chips").onclick = e => { const i = e.target.dataset.i; if (i === undefined) return; cur = Math.max(0, R.states[+i].t0 - 0.02); follow = true; render(); };
+$("events").onclick = e => { const d = e.target.closest("[data-i]"); if (!d) return; cur = R.events[+d.dataset.i].t + 0.001; follow = true; setPlay(false); render(); };
+$("trace").onclick = e => { const r = e.target.closest(".row[data-i]"); if (!r) return; sel = +r.dataset.i; setPlay(false); renderDec(sel); renderTrace(); };
+$("trace").onkeydown = e => { if (e.key === "Enter") e.target.click(); };
+$("msgs").onclick = e => { const r = e.target.closest("tr[data-id]"); if (!r) return; const i = latest(+r.dataset.id); if (i !== null) { sel = i; renderDec(i); renderTrace(); } };
+$("filt").onchange = e => { filt = +e.target.value; view = -1; follow = true; renderTrace(); };
+$("older").onclick = () => { setPlay(false); const rs = rowsAround(); view = Math.max(0, (rs[0] ?? 0) - 1); follow = false; renderTrace(); };
+$("newer").onclick = () => { const rs = rowsAround(); let i = (rs.at(-1) ?? 0); let c = 0; while (i < F.n - 1 && c < 14) { i++; if (!filt || F.id[i] === filt) c++; } view = Math.min(i, fAt(cur)); follow = view >= fAt(cur); renderTrace(); };
+$("follow").onclick = () => { follow = true; view = -1; renderTrace(); };
+$("chartfig").onclick = e => { if (!base) return; const r = $("chart").getBoundingClientRect(), x = e.clientX - r.left; cur = Math.max(0, Math.min(R.tEnd, (x - base.meta.L) / (base.meta.Rr - base.meta.L) * R.tEnd)); render(); };
+$("soc").oninput = e => $("socv").textContent = e.target.value + " %";
+$("soc").onchange = $("pack").onchange = () => { setPlay(false); run(); };
+$("speed").onchange = () => render();
+$("chart").title = "Tap to jump to this time";
+const ro = new ResizeObserver(() => { drawChart(); render(); }); ro.observe($("busfig")); ro.observe($("chartfig"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { drawChart(); render(); });
+new MutationObserver(() => { drawChart(); render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+setupExport(); run();
+if (window.claude && claude.use) claude.use("downloads").then(d => { dl = d; setupExport(); }).catch(() => {});
+}
+</script>
+</body>
+</html>

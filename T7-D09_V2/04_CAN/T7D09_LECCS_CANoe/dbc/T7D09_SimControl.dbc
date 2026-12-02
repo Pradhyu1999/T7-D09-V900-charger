@@ -1,0 +1,101 @@
+VERSION "LECCS-T7D09-1.0"
+
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: EV EVSE
+
+
+EV_ EnvEV_Plugged: 0 [0|1] "" 0 1 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_PackType: 0 [0|1] "" 0 2 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_SoCStart: 0 [0|100] "%" 20 3 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_VINSelect: 0 [0|2] "" 0 4 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_UserStop: 0 [0|1] "" 0 5 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_Fault: 0 [0|3] "" 0 6 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_TimeScale: 0 [1|120] "x" 30 7 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_SoC: 1 [0|100] "%" 0 8 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEV_BattVoltage: 1 [0|150] "V" 0 9 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_AnyVehicle: 0 [0|1] "" 0 10 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_Approve: 0 [0|1] "" 0 11 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_UserStop: 0 [0|1] "" 0 12 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_SupplyV: 0 [170|280] "V" 230 13 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_AmbientC: 0 [-10|70] "degC" 25 14 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_Fault: 0 [0|5] "" 0 15 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_State: 0 [0|15] "" 0 16 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_ErrorCode: 0 [0|9999] "" 0 17 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_CP_V: 1 [0|12] "V" 11.6 18 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_OutV: 1 [0|150] "V" 0 19 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_OutI: 1 [0|30] "A" 0 20 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_OutP: 1 [0|1000] "W" 0 21 DUMMY_NODE_VECTOR0 Vector__XXX;
+EV_ EnvEVSE_EnergyWh: 1 [0|10000] "Wh" 0 22 DUMMY_NODE_VECTOR0 Vector__XXX;
+
+CM_ "T7-D09 CANoe simulation controls and outputs (environment variables). Load together with LECCS_IS17017-31_V2_T7D09.dbc.";
+CM_ EV_ EnvEV_Plugged "Connector plugged into the scooter inlet (key P).";
+CM_ EV_ EnvEV_PackType "Scooter battery pack.";
+CM_ EV_ EnvEV_SoCStart "State of charge at plug-in.";
+CM_ EV_ EnvEV_VINSelect "VIN the scooter sends (key V cycles).";
+CM_ EV_ EnvEV_UserStop "Rider stops charging from the scooter (key S).";
+CM_ EV_ EnvEV_Fault "Fault injected in the scooter (key E cycles).";
+CM_ EV_ EnvEV_TimeScale "Battery time acceleration (SoC and timers in the battery model only; CAN timing stays real).";
+CM_ EV_ EnvEV_SoC "Present state of charge (output).";
+CM_ EV_ EnvEV_BattVoltage "Present battery terminal voltage (output).";
+CM_ EV_ EnvEVSE_AnyVehicle "'Any vehicle' mode: skip VIN authentication (508H b3 = 0).";
+CM_ EV_ EnvEVSE_Approve "Owner approval for an unknown VIN: app approval or button held >= 5 s (key A).";
+CM_ EV_ EnvEVSE_UserStop "Stop from the charger button or app (key X).";
+CM_ EV_ EnvEVSE_SupplyV "Mains supply voltage. Below 198.7 V power is derated (input current held at 5.0 A); below 176 V or above 276 V the charger stops.";
+CM_ EV_ EnvEVSE_AmbientC "Ambient temperature. Above 40 degC available current is derated (714 W at 55 degC); above 60 degC over-temperature stop.";
+CM_ EV_ EnvEVSE_Fault "Fault injected in the charger (key F cycles).";
+CM_ EV_ EnvEVSE_State "Charger state (output).";
+CM_ EV_ EnvEVSE_ErrorCode "Last error / info code (output) = numeric part of the SOR Protection code: E101-E503 errors, I601-I603 info (e.g. 603 = I603 authentication failed, 304 = E304 CAN timeout).";
+CM_ EV_ EnvEVSE_CP_V "Simulated CP voltage seen by the charger (output): ~11.6 V none, >8-12 V wait, >4-8 V permission, 0-4 V error.";
+CM_ EV_ EnvEVSE_OutV "DC output voltage (output).";
+CM_ EV_ EnvEVSE_OutI "DC output current (output).";
+CM_ EV_ EnvEVSE_OutP "DC output power (output).";
+CM_ EV_ EnvEVSE_EnergyWh "Energy delivered in this session (output).";
+BA_DEF_  "BusType" STRING ;
+BA_DEF_DEF_  "BusType" "CAN";
+BA_ "BusType" "CAN";
+BA_DEF_  "DBName" STRING ;
+BA_DEF_DEF_  "DBName" "";
+BA_ "DBName" "T7D09_SimControl";
+VAL_ EnvEV_Plugged 1 "Plugged" 0 "Unplugged" ;
+VAL_ EnvEV_PackType 1 "NMC_20S_72V_50Ah" 0 "LFP_16S_51V2_50Ah" ;
+VAL_ EnvEV_VINSelect 2 "No_VIN" 1 "Unknown_VIN" 0 "Paired_VIN" ;
+VAL_ EnvEV_UserStop 1 "Stop" 0 "Idle" ;
+VAL_ EnvEV_Fault 3 "Wrong_Protocol" 2 "CAN_Silent" 1 "High_Batt_Temp" 0 "None" ;
+VAL_ EnvEVSE_AnyVehicle 1 "Any_Vehicle" 0 "Paired_Only" ;
+VAL_ EnvEVSE_Approve 1 "Approve" 0 "Idle" ;
+VAL_ EnvEVSE_UserStop 1 "Stop" 0 "Idle" ;
+VAL_ EnvEVSE_Fault 5 "CAN_Silent" 4 "Insulation_Fault" 3 "Over_Temperature" 2 "Short_Circuit_Test_Fail" 1 "DC_Over_Voltage" 0 "None" ;
+VAL_ EnvEVSE_State 11 "E_Error_Hold" 10 "E_Error_Shutdown" 9 "D_Safe_To_Unlatch" 8 "D_Normal_Shutdown" 7 "C_Charging" 6 "C_Precharge" 5 "B3_Short_Circuit_Test" 4 "B3_Latch_And_Enable" 3 "B2_Authentication" 2 "B2_Handshake" 1 "B1_Connected" 0 "A_Unplugged" ;
+

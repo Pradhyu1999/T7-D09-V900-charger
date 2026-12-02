@@ -1,0 +1,585 @@
+/*@!Encoding:1252*/
+/* =====================================================================================================
+   EVSE_V900.can  -  CANoe simulation node "EVSE": V900 900 W DC-only Type 7 (LECCS) charger
+   Protocol : Draft IS 17017-31 Version 2, Annex EE (DC charging sequence) and Annex FF (CAN, 500 kbit/s)
+   Database : LECCS_IS17017-31_V2_V900.dbc (messages)  +  V900_SimControl.dbc (environment variables)
+   V900: NO CONTROL PILOT (deviation D-01). Detection by PP sense (V_PP 0.652 V nominal, valid 0.45-0.90 V) or the first EV
+   frame; permission = PP valid + 503H latch + 500H enable; PP fault band -> E301; PP outside the window while energised ->
+   20 ms hardware filter -> relays open (E302); current collapse when the scooter opens its contactor under load -> E308.
+   Same logic, states, timings and error codes as tools/refmodel.py (verified against 12 scenarios).
+
+   Keys (focus on Write or Trace window):  a = owner approves unknown VIN   x = stop from charger
+                                           m = toggle 'any vehicle' mode   f = cycle charger fault
+                                           u / d = mains +5 V / -5 V       t / g = ambient +5 / -5 degC
+                                           r = clear all injected faults   h = help
+   Charger error / info codes (EnvEVSE_ErrorCode = numeric part of the SOR Protection code, SE-SOR-V900-001):
+     E101 mains over-voltage        E103 mains under-voltage          E204 DC over-voltage (EV limit)
+     E301 PP fault band             E302 PP loss (emergency)          E308 EV contactor opened under load
+     E207 short-circuit test failed E208 insulation fault             E304 CAN timeout (1000 ms)
+     E305 handshake timeout (6 s)   E306 incompatible EV              E307 EV reported an error
+     E401 over-temperature          I601 stopped by user at charger   I603 authentication failed (60 s)
+   ===================================================================================================== */
+includes
+{
+}
+
+variables
+{
+  // ---------------- timing and ratings (identical to refmodel.py)
+  const int   TICK_MS      = 4;        // logic tick; frames go out in fixed 4 ms slots of a 100 ms cycle
+  const long  T_HANDSHAKE  = 6000;     // EE.3.2: shutdown if handshake not established within 6 s
+  const long  T_AUTH       = 60000;    // EE.3.2: authentication must complete within 60 s
+  const long  T_AUTH_PROC  = 300;      // time to check the VIN against the paired list
+  const long  T_CANTO      = 1000;     // FF.1: stop if a defined frame is missing for 1000 ms
+  const long  T_SCT        = 2000;     // short-circuit test and insulation check on the DC cable
+  const long  T_ADV_MIN    = 20000;    // EE.5: available current changed at most once every 20 s
+  const float V_RATED      = 120.0;    // V
+  const float I_RATED      = 20.0;     // A
+  const float P_RATED      = 900.0;    // W
+  const float R_CABLE      = 0.0505;   // ohm, 3 m 2.5 mm2 loop (SOR Calcs)
+  const float RAMP_UP      = 20.0;     // A/s  (SYS-DCO-010)
+  const float RAMP_DN      = 100.0;    // A/s  (SYS-DCO-011)
+  const float RAMP_ERR     = 200.0;    // A/s  (SYS-DCO-012)
+  const float V_UNLATCH    = 10.0;     // V at the connector below which unlatching is safe
+  const float K_DISCHARGE  = 0.97368;  // exp(-4 ms / 150 ms): output capacitor discharge per tick
+
+  // ---------------- V900 PP sense (SOR Calcs I, SYS-CHG-021/022, SSR-CTL-002, SYS-PRT-018)
+  const float VPP_VALID    = 0.652;    // V: scooter PP-Detect 5 V via 1 kOhm into PP-R 150 Ohm || 1 MOhm
+  const float VPP_OPEN     = 4.745;    // V: PP-R open (fault band)
+  const int   PP_NC = 0;   const int PP_VALID = 1;   const int PP_FAULT = 2;
+  const long  T_PP_CLASS   = 10;       // ms: classification debounce
+  const long  T_PP_EM      = 20;       // ms: hardware window-comparator filter (relays open <= 30 ms)
+  const long  T_PP_UNPLUG  = 100;      // ms: PP not connected -> end of session (state A)
+  const long  T_COLLAPSE   = 5;        // ms: current-collapse detector
+
+  // ---------------- states (EnvEVSE_State)
+  const int ST_A = 0;      const int ST_B1 = 1;    const int ST_B2 = 2;     const int ST_AUTH = 3;
+  const int ST_B3 = 4;     const int ST_SCT = 5;   const int ST_PRE = 6;    const int ST_CHG = 7;
+  const int ST_DSTOP = 8;  const int ST_DSAFE = 9; const int ST_ESTOP = 10; const int ST_EHOLD = 11;
+
+  msTimer tTick;
+  message EVSE_508_Param1      m508;
+  message EVSE_509_Param2      m509;
+  message EVSE_510_Param3      m510;
+  message EVSE_50A_Param4      m50A;
+  message EVSE_584_ID1         m584;
+  message EVSE_585_ID2         m585;
+  message EVSE_586_ProtocolID1 m586;
+  message EVSE_587_ProtocolID2 m587;
+
+  char gEvseId[17]   = "V900SN0000000123";
+  char gEvseProt[17] = "IS17017-31V2DC09";
+  char gPaired1[18]  = "MD9SMLT7DPR000001";     // scooter bundled with this charger
+  char gPaired2[18]  = "MYHABEKD14P012345";     // VIN seen in the LECCS V2 happy-flow trace
+
+  // ---------------- charger state
+  int   gState, gErr, gCnt;
+  long  gTState, gTB1, gTSupplyBad, gTAdv, gAuthT;
+  int   gIncompat, gWaitAuth, gAuth, gAuthFailed;
+  int   gStopCtl, gStatus, gReady, gDisable, gToggle, gUnlockReq, gSafe, gSysErr, gMalf;
+  int   gFOV, gFOT, gFCAN, gFSCD, gRelays;
+  float gVOut, gIOut, gICmd, gEnergyWh, gPMax, gIAdv, gConfVlim;
+  float gIMeas;                                    // measured output current (0 when the EV contactor is open)
+  int   gPPRaw, gPPState, gRxInA;
+  long  gTPPRaw, gTPPBad, gTCollapse, gLastRx;
+
+  // ---------------- latest values received from the EV
+  long  gRx500, gRx501, gRx503, gRx505;
+  int   gHave500, gHave501, gHave503, gHave505, gRxAny;
+  int   gRxEnabled, gRxStop, gRxProto, gRxMode, gRxLatch, gRxEvErr, gRxChgErr;
+  float gRxReqI, gRxVLim, gRxVBatt;
+  long  gRxEst;
+  byte  gVin[17];
+  int   gVinSeen;                                  // bit 0 = 588H, bit 1 = 589H, bit 2 = 58AH
+}
+
+// ===================================================================================================== helpers
+long  nowMs()                 { return timeNow() / 100; }          // timeNow() is in 10 us units
+float fAbs(float x)           { if (x < 0) return -x; return x; }
+float fMin(float a, float b)  { if (a < b) return a; return b; }
+float fMax(float a, float b)  { if (a > b) return a; return b; }
+float round1(float x)         { return ((long)(x * 10.0 + 0.5)) / 10.0; }
+
+void stateName(int s, char out[])
+{
+  if (s == ST_A)          strncpy(out, "A_Unplugged", elcount(out));
+  else if (s == ST_B1)    strncpy(out, "B1_Connected", elcount(out));
+  else if (s == ST_B2)    strncpy(out, "B2_Handshake", elcount(out));
+  else if (s == ST_AUTH)  strncpy(out, "B2_Authentication", elcount(out));
+  else if (s == ST_B3)    strncpy(out, "B3_Latch_And_Enable", elcount(out));
+  else if (s == ST_SCT)   strncpy(out, "B3_Short_Circuit_Test", elcount(out));
+  else if (s == ST_PRE)   strncpy(out, "C_Precharge", elcount(out));
+  else if (s == ST_CHG)   strncpy(out, "C_Charging", elcount(out));
+  else if (s == ST_DSTOP) strncpy(out, "D_Normal_Shutdown", elcount(out));
+  else if (s == ST_DSAFE) strncpy(out, "D_Safe_To_Unlatch", elcount(out));
+  else if (s == ST_ESTOP) strncpy(out, "E_Error_Shutdown", elcount(out));
+  else                    strncpy(out, "E_Error_Hold", elcount(out));
+}
+
+void evseSetState(int s)
+{
+  char a[32], b[32];
+  stateName(gState, a); stateName(s, b);
+  write("[EVSE %9.3f s] %s -> %s  (code %d, Vout %.1f V, Iout %.1f A)", nowMs() / 1000.0, a, b, gErr, gVOut, gIOut);
+  gState = s; gTState = nowMs();
+  putValue(EnvEVSE_State, s);
+}
+
+void evseReset()
+{
+  gState = ST_A; gErr = 0; gIncompat = 1; gWaitAuth = 1; gAuth = 0; gAuthFailed = 0; gAuthT = -1;
+  gStopCtl = 0; gStatus = 0; gReady = 0; gDisable = 0; gToggle = 0; gUnlockReq = 0;
+  gSafe = 1; gSysErr = 0; gMalf = 0; gFOV = 0; gFOT = 0; gFCAN = 0; gFSCD = 0;
+  gRelays = 0; gVOut = 0; gIOut = 0; gICmd = 0; gEnergyWh = 0;
+  gPMax = P_RATED; gIAdv = I_RATED; gTAdv = 0; gConfVlim = 6553.5; gTSupplyBad = -1;
+  gHave500 = 0; gHave501 = 0; gHave503 = 0; gHave505 = 0; gRxAny = 0;
+  gRxEnabled = 0; gRxStop = 0; gRxProto = 0; gRxMode = 0; gRxLatch = 0; gRxEvErr = 0; gRxChgErr = 0;
+  gRxReqI = 0; gRxVLim = 6553.5; gRxVBatt = 0; gRxEst = 65535; gVinSeen = 0;
+  gCnt = 0;
+  gRxInA = 0; gIMeas = 0; gTCollapse = -1;
+}
+
+// error shutdown with the flags that match the code
+void evseFail(int code)
+{
+  gErr = code;
+  if (code == 301 || code == 305 || code == 207 || code == 208 || code == 204 || code == 304 || code == 307) gSysErr = 1;
+  if (code == 208 || code == 401 || code == 103 || code == 101) gMalf = 1;
+  if (code == 207) gFSCD = 1;
+  if (code == 204) gFOV = 1;
+  if (code == 401) gFOT = 1;
+  if (code == 304) gFCAN = 1;
+  gStopCtl = 1; gReady = 0;
+  putValue(EnvEVSE_ErrorCode, code);
+  write("[EVSE %9.3f s] error E%d", nowMs() / 1000.0, code);
+  evseSetState(ST_ESTOP);
+}
+
+// emergency shutdown through the independent hardware path: relays open at once (SF-01 PP loss, SF-07 current collapse)
+void evseEmergency(int code)
+{
+  gErr = code; gSysErr = 1; gStopCtl = 1; gReady = 0; gStatus = 0;
+  gRelays = 0; gIOut = 0; gIMeas = 0; gICmd = 0;
+  putValue(EnvEVSE_ErrorCode, code);
+  write("[EVSE %9.3f s] EMERGENCY E%d: relays opened by the hardware path", nowMs() / 1000.0, code);
+  evseSetState(ST_ESTOP);
+}
+
+// PP sense voltage seen by the charger: scooter PP-Detect source through PP-R (no CP in V900)
+float ppVoltage()
+{
+  if (!getValue(EnvEV_Plugged)) return 0.0;
+  if (getValue(EnvEVSE_Fault) == 6) return VPP_OPEN;
+  return VPP_VALID;
+}
+
+int ppClass(float v)
+{
+  if (v < 0.30) return PP_NC;
+  if (v >= 0.45 && v <= 0.90) return PP_VALID;
+  return PP_FAULT;
+}
+
+// available output power from mains voltage and ambient temperature (SOR Calcs B and E)
+float powerLimit()
+{
+  float vs, ta, p;
+  vs = getValue(EnvEVSE_SupplyV);
+  ta = getValue(EnvEVSE_AmbientC);
+  p = P_RATED;
+  p = fMin(p, 5.0 * vs * 0.98 * 0.924);               // input current held at 5.0 A below 198.7 V
+  if (ta > 40) p = fMin(p, P_RATED - (ta - 40) * 12.4); // 714 W at 55 degC
+  return fMax(0, p);
+}
+
+int vinIsPaired()
+{
+  char v[18];
+  int k;
+  for (k = 0; k < 17; k++) v[k] = gVin[k];
+  v[17] = 0;
+  if (strncmp(v, gPaired1, 17) == 0) return 1;
+  if (strncmp(v, gPaired2, 17) == 0) return 1;
+  return 0;
+}
+
+// ===================================================================================================== 4 ms tick
+void evseTick()
+{
+  long  t;
+  float dt, vs, ta, vb, vlim, vref, iNow, up, dn, vpp;
+  int   st, bad, fault, approve, uStop, raw, keep;
+
+  t = nowMs(); dt = TICK_MS / 1000.0;
+  approve = getValue(EnvEVSE_Approve);   if (approve) putValue(EnvEVSE_Approve, 0);     // one-shot inputs
+  uStop   = getValue(EnvEVSE_UserStop);  if (uStop)   putValue(EnvEVSE_UserStop, 0);
+  fault   = getValue(EnvEVSE_Fault);
+  // ---------------- PP sense (V900: no control pilot)
+  vpp = ppVoltage();
+  raw = ppClass(vpp);
+  if (raw != gPPRaw) { gPPRaw = raw; gTPPRaw = t; }
+  if (raw != gPPState && t - gTPPRaw >= T_PP_CLASS) gPPState = raw;
+  putValue(EnvEVSE_PP_V, vpp);
+  putValue(EnvEVSE_PPState, gPPState);
+  if (gRelays && raw != PP_VALID)                      // hardware path: PP outside the valid window while energised
+  {
+    if (gTPPBad < 0) gTPPBad = t;
+    if (t - gTPPBad >= T_PP_EM) evseEmergency(302);
+  }
+  else gTPPBad = -1;
+  if (gPPState == PP_NC && gState != ST_A && t - gTPPRaw >= T_PP_UNPLUG && t - gLastRx > 200)
+  {
+    keep = (gErr == 302);
+    evseSetState(ST_A); evseReset();
+    if (keep) putValue(EnvEVSE_ErrorCode, 302); else putValue(EnvEVSE_ErrorCode, 0);
+  }
+  if (gState == ST_A)
+  {
+    if (gPPState == PP_VALID || gRxInA)
+    {
+      evseReset(); evseSetState(ST_B1); gTB1 = t; putValue(EnvEVSE_ErrorCode, 0);
+      if (getValue(EnvEVSE_AnyVehicle) == 1) gWaitAuth = 0; else gWaitAuth = 1;
+    }
+    else if (gPPState == PP_FAULT) { evseReset(); evseFail(301); }
+    else { evseOutputs(); return; }
+  }
+  if (gPPState == PP_FAULT && !gRelays && gState != ST_ESTOP && gState != ST_EHOLD) evseFail(301);
+
+  // ---------------- supervision
+  if (gState >= ST_B2 && gState <= ST_DSTOP)
+  {
+    if ((gHave500 && t - gRx500 > T_CANTO) || (gHave501 && t - gRx501 > T_CANTO) ||
+        (gHave503 && t - gRx503 > T_CANTO) || (gHave505 && t - gRx505 > T_CANTO))
+      evseFail(304);
+  }
+  if ((gState == ST_B2 || gState == ST_AUTH || gState == ST_B3 || gState == ST_SCT || gState == ST_PRE || gState == ST_CHG) &&
+      (gRxEvErr || gRxChgErr))
+    evseFail(307);
+  vs = getValue(EnvEVSE_SupplyV);
+  if (vs < 176 || vs > 276)
+  {
+    if (gTSupplyBad < 0) gTSupplyBad = t;
+    if (t - gTSupplyBad >= 1000 && (gState == ST_SCT || gState == ST_PRE || gState == ST_CHG))
+    {
+      if (vs < 176) evseFail(103); else evseFail(101);
+    }
+  }
+  else gTSupplyBad = -1;
+  ta = getValue(EnvEVSE_AmbientC);
+  if (ta > 60 && (gState == ST_SCT || gState == ST_PRE || gState == ST_CHG)) evseFail(401);
+
+  // ---------------- state machine
+  st = gState;
+  if (st == ST_B1)
+  {
+    if (gAuthFailed)
+    {
+      if (approve) { gAuthFailed = 0; gAuth = 2; gErr = 0; putValue(EnvEVSE_ErrorCode, 0); evseSetState(ST_B3); }
+    }
+    else if (gRxAny) evseSetState(ST_B2);
+    else if (t - gTB1 > T_HANDSHAKE) evseFail(305);
+  }
+  else if (st == ST_B2)
+  {
+    if (gHave500 && gHave501 && gHave503 && gHave505)
+    {
+      vlim = gRxVLim;
+      bad = 0;
+      if (gRxProto != 1) bad = 1;
+      if (gRxMode != 1) bad = 1;
+      if (vlim < 6553.0 && vlim > V_RATED) bad = 1;
+      if (bad)
+      {
+        gErr = 306; putValue(EnvEVSE_ErrorCode, 306); gIncompat = 1; evseSetState(ST_EHOLD);
+      }
+      else if (vlim < 6553.0)
+      {
+        gIncompat = 0; gConfVlim = vlim;
+        gPMax = powerLimit();
+        vb = gRxVBatt; if (vb < 30 || vb > 1000) vb = 30;
+        gIAdv = round1(fMin(I_RATED, gPMax / vb)); gTAdv = t;
+        if (gWaitAuth) { gAuth = 0; evseSetState(ST_AUTH); } else evseSetState(ST_B3);
+      }
+    }
+    if (gState == ST_B2 && t - gTB1 > T_HANDSHAKE) evseFail(305);
+  }
+  else if (st == ST_AUTH)
+  {
+    if (gVinSeen == 7)
+    {
+      if (gAuth == 0) { gAuth = 3; gAuthT = t; }
+      if (gAuthT >= 0 && t - gAuthT >= T_AUTH_PROC && vinIsPaired()) gAuth = 2;
+    }
+    if (approve) gAuth = 2;
+    if (gAuth == 2) evseSetState(ST_B3);
+    else if (t - gTState >= T_AUTH)
+    {
+      gAuth = 1; gAuthFailed = 1; gErr = 603; putValue(EnvEVSE_ErrorCode, 603);
+      evseSetState(ST_B1);
+    }
+  }
+  else if (st == ST_B3)
+  {
+    if (gRxLatch && gRxEnabled && gPPState == PP_VALID) { gSafe = 0; evseSetState(ST_SCT); }
+  }
+  else if (st == ST_SCT)
+  {
+    if (t - gTState >= T_SCT)
+    {
+      if (fault == 2) evseFail(207);
+      else if (fault == 4) evseFail(208);
+      else { gReady = 1; evseSetState(ST_PRE); }
+    }
+  }
+  else if (st == ST_PRE)
+  {
+    vb = gRxVBatt;
+    if (!gRxEnabled || gRxStop || uStop) evseSetState(ST_DSTOP);
+    else if (gRxReqI > 0 && vb < 6553.0)
+    {
+      gVOut = gVOut + fMax(-100 * dt, fMin(100 * dt, vb - gVOut));   // match the battery voltage at 100 V/s
+      if (fAbs(gVOut - vb) < 2.0 && gPPState == PP_VALID) { gRelays = 1; gStatus = 1; evseSetState(ST_CHG); }
+    }
+  }
+  else if (st == ST_CHG)
+  {
+    if (!gRxEnabled || gRxStop) evseSetState(ST_DSTOP);
+    else if (uStop) { gErr = 601; putValue(EnvEVSE_ErrorCode, 601); evseSetState(ST_DSTOP); }
+    else if (fault == 1 || gVOut > gConfVlim) evseFail(204);
+    else if (fault == 3) evseFail(401);
+  }
+
+  st = gState;
+  if (st == ST_DSTOP || st == ST_ESTOP)
+  {
+    gStopCtl = 1;
+    if (gIOut <= 0.05 && gICmd == 0)
+    {
+      gIOut = 0; gRelays = 0; gStatus = 0;
+      if (st == ST_DSTOP) gStopCtl = 0;
+      if (gVOut < V_UNLATCH)
+      {
+        gSafe = 1; gUnlockReq = 1;
+        if (st == ST_DSTOP) { gReady = 0; gDisable = 1; evseSetState(ST_DSAFE); }
+        else evseSetState(ST_EHOLD);
+      }
+    }
+  }
+  if (gState == ST_DSAFE || gState == ST_EHOLD)
+  {
+    if (!gRxEnabled) gDisable = 0;
+    if (gSafe && !gRxLatch) gUnlockReq = 0;
+  }
+
+  // ---------------- power stage
+  gPMax = powerLimit();
+  vref = fMax(gVOut, 30.0);
+  if (gState == ST_CHG)
+  {
+    iNow = fMin(I_RATED, gPMax / vref);
+    if (fAbs(iNow - gIAdv) > 0.5 && t - gTAdv >= T_ADV_MIN)
+    {
+      gIAdv = round1(iNow); gTAdv = t;
+      write("[EVSE %9.3f s] available current re-advertised: %.1f A (P_max %.0f W)", t / 1000.0, gIAdv, gPMax);
+    }
+    gICmd = fMax(0, fMin(fMin(gRxReqI, gIAdv), gPMax / vref));
+  }
+  else gICmd = 0;
+  if (gRelays)
+  {
+    up = RAMP_UP * dt;
+    if (gState == ST_ESTOP) dn = RAMP_ERR * dt; else dn = RAMP_DN * dt;
+    gIOut = gIOut + fMax(-dn, fMin(up, gICmd - gIOut));
+    gIOut = fMax(0, fMin(gIOut, gPMax / vref));                     // input-current limit acts at once
+    if (getValue(EnvEV_Contactor)) gIMeas = gIOut; else gIMeas = 0;  // EV contactor open: load gone, current collapses
+    if (gIOut > 2.0 && gIMeas < 0.1 * gIOut)                          // hardware current-collapse detector (SYS-PRT-018, SF-07)
+    {
+      if (gTCollapse < 0) gTCollapse = t;
+      if (t - gTCollapse >= T_COLLAPSE) evseEmergency(308);
+    }
+    else gTCollapse = -1;
+    if (gRelays)
+    {
+      gVOut = getValue(EnvEV_BattVoltage) + gIMeas * R_CABLE;
+      gEnergyWh = gEnergyWh + gVOut * gIMeas * dt / 3600.0;
+    }
+  }
+  else if (gState != ST_PRE)
+  {
+    gIOut = 0; gIMeas = 0;
+    gVOut = gVOut * K_DISCHARGE;
+    if (gVOut < 0.05) gVOut = 0;
+  }
+  evseOutputs();
+  evseTransmit();
+}
+
+void evseOutputs()
+{
+  putValue(EnvEVSE_OutV, gVOut);
+  putValue(EnvEVSE_OutI, gIMeas);
+  putValue(EnvEVSE_OutP, gVOut * gIMeas);
+  putValue(EnvEVSE_EnergyWh, gEnergyWh);
+}
+
+// ===================================================================================================== transmit (slot counter 0..249 = 1 s)
+void evseTransmit()
+{
+  int c, k;
+  c = gCnt; gCnt = (gCnt + 1) % 250;
+  if (getValue(EnvEVSE_Fault) == 5 || gState == ST_A) return;      // CAN silent fault, or nothing plugged
+  k = c % 25;
+  if (k == 1)
+  {
+    m508.SE_ChargingSysError = gSysErr;   m508.SE_Malfunction = gMalf;      m508.SE_EVIncompatibility = gIncompat;
+    m508.SE_WaitForAuth = gWaitAuth;      m508.SE_EVAuthStatus = gAuth;     m508.SE_StopControl = gStopCtl;
+    m508.SE_Status = gStatus;             m508.SE_Ready = gReady;           m508.SE_ChargingDisable = gDisable;
+    m508.SE_DigitalCommToggle = gToggle;  m508.SE_ReqUnlockLatch = gUnlockReq;
+    m508.SE_RatedDCVoltage.phys = V_RATED;
+    m508.SE_AvailDCCurrent.phys = gIAdv;
+    m508.SE_ConfirmedDCVoltLimit.phys = gConfVlim;
+    output(m508);
+  }
+  else if (k == 3)
+  {
+    m509.SE_ControlProtocolNum = 1;
+    m509.SE_AvailDCPower.raw = (long)(gPMax / 50.0);
+    m509.SE_DCOutputVoltage.phys = gVOut;
+    m509.SE_DCOutputCurrent.phys = gIMeas;
+    m509.SE_RemainingChgTime.raw = gRxEst;
+    output(m509);
+  }
+  else if (k == 5)
+  {
+    m510.SE_VoltageControlOption = 0;
+    output(m510);
+  }
+  else if (k == 7)
+  {
+    m50A.SE_ACChargingCapability = 0;  m50A.SE_DCChargingCapability = 1;  m50A.SE_SafeToUnlatch = gSafe;
+    m50A.SE_ChargingMode = 0;          m50A.SE_RectifierOverload = 0;     m50A.SE_DCOverCurrent = 0;
+    m50A.SE_DCOverVoltage = gFOV;      m50A.SE_DCUnderVoltage = 0;        m50A.SE_OverTemperature = gFOT;
+    m50A.SE_CANCommFail = gFCAN;       m50A.SE_ShortCircuitFail = gFSCD;
+    output(m50A);
+  }
+  else if (c == 11) output(m584);
+  else if (c == 13) output(m585);
+  else if (c == 15) output(m586);
+  else if (c == 17) output(m587);
+}
+
+// ===================================================================================================== receive (from the EV)
+on message EV_500_Param1
+{
+  gLastRx = nowMs();
+  if (gState == ST_A) { gRxInA = 1; return; }
+  gRx500 = nowMs(); gHave500 = 1; gRxAny = 1;
+  gRxEnabled = this.EV_ChargingEnabled;
+  gRxStop    = this.EV_ChargingStopControl;
+  gRxEvErr   = this.EV_EnergyTransferSysErr || this.EV_BattOvervoltage || this.EV_BattUndervoltage ||
+               this.EV_BattCurrentDeviationErr || this.EV_HighBattTemp || this.EV_BattVoltDeviationErr;
+  gRxReqI    = this.EV_ReqDCCurrent.phys;
+  gRxVLim    = this.EV_DCVoltageLimit.phys;
+}
+
+on message EV_501_Param2
+{
+  gLastRx = nowMs();
+  if (gState == ST_A) { gRxInA = 1; return; }
+  gRx501 = nowMs(); gHave501 = 1; gRxAny = 1;
+  gRxProto = this.EV_ControlProtocolNum;
+  gRxEst   = this.EV_EstChargingTime.raw;
+}
+
+on message EV_503_Param4
+{
+  gLastRx = nowMs();
+  if (gState == ST_A) { gRxInA = 1; return; }
+  gRx503 = nowMs(); gHave503 = 1; gRxAny = 1;
+  gRxMode   = this.EV_ReqChargingMode;
+  gRxLatch  = this.EV_ConnectorLatchStatus;
+  gRxChgErr = this.EV_ChargingError;
+}
+
+on message EV_505_Param6
+{
+  gLastRx = nowMs();
+  if (gState == ST_A) { gRxInA = 1; return; }
+  gRx505 = nowMs(); gHave505 = 1; gRxAny = 1;
+  gRxVBatt = this.EV_BMSBattVoltage.phys;
+}
+
+on message EV_588_VIN1
+{
+  int k;
+  gLastRx = nowMs();
+  if (gState == ST_A) { gRxInA = 1; return; }
+  for (k = 0; k < 3; k++) gVin[k] = this.byte(k);
+  gVinSeen = gVinSeen | 1;
+}
+
+on message EV_589_VIN2
+{
+  int k;
+  gLastRx = nowMs();
+  if (gState == ST_A) { gRxInA = 1; return; }
+  for (k = 0; k < 6; k++) gVin[3 + k] = this.byte(k);
+  gVinSeen = gVinSeen | 2;
+}
+
+on message EV_58A_VIN3
+{
+  int k;
+  gLastRx = nowMs();
+  if (gState == ST_A) { gRxInA = 1; return; }
+  for (k = 0; k < 8; k++) gVin[9 + k] = this.byte(k);
+  gVinSeen = gVinSeen | 4;
+}
+
+// ===================================================================================================== start, timer, keys
+on start
+{
+  int k;
+  for (k = 0; k < 8; k++)
+  {
+    m584.byte(k) = gEvseId[k];    m585.byte(k) = gEvseId[8 + k];
+    m586.byte(k) = gEvseProt[k];  m587.byte(k) = gEvseProt[8 + k];
+  }
+  evseReset();
+  gPPRaw = PP_NC; gPPState = PP_NC; gTPPRaw = 0; gTPPBad = -1; gLastRx = -1000000;
+  putValue(EnvEVSE_PP_V, 0); putValue(EnvEVSE_PPState, PP_NC);
+  putValue(EnvEVSE_State, ST_A);
+  putValue(EnvEVSE_ErrorCode, 0);
+  setTimer(tTick, TICK_MS);
+  write("[EVSE] V900 900 W DC-only charger model started (PP-only, no CP). Keys: a approve, x stop, m any-vehicle, f fault, u/d mains, t/g ambient, r clear, h help");
+}
+
+on timer tTick
+{
+  setTimer(tTick, TICK_MS);
+  evseTick();
+}
+
+on key 'a' { putValue(EnvEVSE_Approve, 1);  write("[EVSE] owner approval (app / button >= 5 s)"); }
+on key 'x' { putValue(EnvEVSE_UserStop, 1); write("[EVSE] stop pressed at the charger"); }
+on key 'm'
+{
+  if (getValue(EnvEVSE_AnyVehicle) == 1) putValue(EnvEVSE_AnyVehicle, 0); else putValue(EnvEVSE_AnyVehicle, 1);
+  write("[EVSE] any-vehicle mode = %d (applies at next plug-in)", getValue(EnvEVSE_AnyVehicle));
+}
+on key 'f'
+{
+  putValue(EnvEVSE_Fault, (getValue(EnvEVSE_Fault) + 1) % 7);
+  write("[EVSE] charger fault = %d (0 none, 1 DC OV, 2 short-circuit test, 3 over-temp, 4 insulation, 5 CAN silent, 6 PP-R open)", getValue(EnvEVSE_Fault));
+}
+on key 'u' { putValue(EnvEVSE_SupplyV, getValue(EnvEVSE_SupplyV) + 5);  write("[EVSE] mains %d V", getValue(EnvEVSE_SupplyV)); }
+on key 'd' { putValue(EnvEVSE_SupplyV, getValue(EnvEVSE_SupplyV) - 5);  write("[EVSE] mains %d V", getValue(EnvEVSE_SupplyV)); }
+on key 't' { putValue(EnvEVSE_AmbientC, getValue(EnvEVSE_AmbientC) + 5); write("[EVSE] ambient %d degC", getValue(EnvEVSE_AmbientC)); }
+on key 'g' { putValue(EnvEVSE_AmbientC, getValue(EnvEVSE_AmbientC) - 5); write("[EVSE] ambient %d degC", getValue(EnvEVSE_AmbientC)); }
+on key 'r' { putValue(EnvEVSE_Fault, 0); putValue(EnvEV_Fault, 0); write("[SIM] all injected faults cleared (re-plug to recover from a latched error)"); }
+on key 'h'
+{
+  write("---- V900 simulation keys ----");
+  write(" p plug / unplug     s stop from scooter   v VIN: paired / unknown / none   e scooter fault   b pack LFP / NMC   + / - start SoC");
+  write(" a approve unknown VIN   x stop from charger   m any-vehicle mode   f charger fault   u / d mains   t / g ambient   r clear faults");
+}

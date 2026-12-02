@@ -1,0 +1,62 @@
+# T7-D09 V2 and V900: document and simulation package
+
+Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only home charger for the bundled scooter. Both use a Type 7 connector and the CAN layer of Draft IS 17017-31 Version 2.
+
+| Folder | Variant | Detection | Standard claim |
+|---|---|---|---|
+| `T7-D09_V2/` | Baseline, Rev A amd 1 | Control pilot (CP) + proximity pilot (PP) + CAN | IS 17017-31 (Draft V2 Annex AA / EE / FF) |
+| `V900/` | Derived variant, Rev A | PP + CAN only, **no CP** | Deviation D-01 declared; only scooters on the V900 compatibility list (D-02) |
+
+## T7-D09_V2
+
+| Folder | Contents |
+|---|---|
+| `01_Requirements` | SOR and technical specification (SE-SOR-T7D-001), System Requirements Specification (SE-SyRS-T7D-001) |
+| `02_Verification` | DVP&R (SE-DVP-T7D-001), EVT plan, DVT plan, DFMEA (SE-FMEA-T7D-001) |
+| `03_Figures` | Fig. 01-11: context, power architecture, state machines, flows, sequence, V-model, system flow with CAN IDs |
+| `04_CAN` | Protocol DBC (SE-CAN-T7D-001) and the CANoe package: CAPL nodes, test module TC-01…12, control DBC, 9 ASC traces, CAN matrix, README with CANoe setup |
+| `05_Simulator` | Interactive CAN session simulator, a single offline HTML file you open in a browser |
+
+## V900
+
+| Folder | Contents |
+|---|---|
+| `00_Change_Impact` | **v900_delta.py**: the file that defines every change against T7-D09 V2 (V-01…V-73). **V900-CIA-001**: the change impact workbook (register with old and new text, requirement detail, ripple to tests / safety / DFMEA, deviations, affected documents, unchanged items, open items) |
+| `01_Requirements` | SOR (SE-SOR-V900-001) and SyRS (SE-SyRS-V900-001), generated from the V2 sources plus the delta |
+| `02_Verification` | DVP&R, EVT plan, DVT plan, DFMEA for V900 |
+| `03_Figures` | Fig. 11-V900 (system flow with CAN IDs, no CP) and Fig. 12-V900 (PP-only interface, voltage windows, safety chain) |
+| `04_CAN` | Protocol DBC (frames and signals identical to V2) and the V900 CANoe package: PP-based charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots |
+| `05_Generator_Sources` | Python sources that rebuild the V900 set from the V2 sources and the delta |
+
+## Key differences in V900
+
+- **Detection:** V_PP about 0.652 V (valid 0.45-0.90 V), or the first EV frame.
+- **Permission:** PP valid, latch confirmed and 500H charging enabled.
+- **New emergency paths:**
+  - PP loss: 20 ms filter, relays open within 30 ms (E302);
+  - scooter contactor opens under load: current-collapse detector (E308).
+- **Standard Type 7 EVs:** never energised (E305, SAF-009).
+- **CAN:** unchanged.
+- **Open decisions** (V900-CIA-001, sheet Open_Items):
+  - TBC-25: scooter PP-Detect source;
+  - TBC-26: certification route;
+  - TBC-27: acceptance of the residual risk H-14.
+
+## Not in this zip
+
+- **T7-D09 SyRS shared doc:** an online document. The V2 SyRS workbook holds the same content.
+- **V2 figures 01-10:** V900 has not redrawn them yet. Change impact rows V-69 and V-70 track these redraws and the V900 mode of the interactive simulator.
+
+## Status
+
+- All workbooks recalculate with 0 formula errors.
+- SyRS quality gates: 13 pass; 8 compound statements are marked for review at SRR.
+- CAN reference models: 0 failed checks (V2: 9 scenarios; V900: 12 scenarios, 180 checks).
+- CAPL: lint is clean. The code has not been compiled in CANoe yet.
+
+## Public release notes
+
+- **Classification:** these documents were released publicly on 02-Dec-2026. Each workbook is marked "Public".
+- **Fictitious identifiers:** the charger serial numbers, scooter VINs and EV IDs in the simulation are made up. The exception is `LECCS_V2_HappyFlow_Reference_PCAN.asc`, which is the public reference trace from github.com/chargeforbharat/LECCS.
+- **Engineering drafts:** the documents are drafts based on Draft IS 17017-31 Version 2. They are not certified or type-tested. Check them against the published standard before using them in a product.
+- **Placeholders:** names and signatures in the approval tables are left as `[Name]`.

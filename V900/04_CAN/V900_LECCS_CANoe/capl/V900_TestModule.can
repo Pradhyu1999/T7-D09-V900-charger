@@ -1,0 +1,463 @@
+/*@!Encoding:1252*/
+/* =====================================================================================================
+   V900_TestModule.can  -  CANoe test module (Test Setup) for the V900 / LECCS V2 simulation
+   Runs against the two simulation nodes EVSE_V900.can and EV_Scooter_V900.can (keep them active).
+   Drives the bench through the environment variables of V900_SimControl.dbc and checks the bus.
+   Same checks as tools/scenarios.py. Total run time about 5 minutes (TC-06 waits the full 60 s).
+   V900 (no CP): TC-12 PP-loss emergency E302, TC-13 PP sense, TC-14 PP-R open E301, TC-15 current collapse E308,
+   TC-16 standard Type 7 EV that needs CP is never energised (E305).
+
+   Trace to the DVP (SE-DVP-V900-001):  DV-COM-01 (CAN protocol), DV-INT-01 (vehicle interoperability),
+   DV-PRT-xx (protection reactions). Requirement IDs are given per test case.
+   ===================================================================================================== */
+includes
+{
+}
+
+variables
+{
+  // what waitFor() can watch
+  const int W_INCOMPAT = 1;  const int W_AUTH = 2;    const int W_STATUS = 3;   const int W_READY = 4;
+  const int W_SAFE = 5;      const int W_CANFAIL = 6; const int W_SCD = 7;      const int W_LATCH = 8;
+  const int W_ENABLED = 9;   const int W_STATE = 10;  const int W_ERR = 11;     const int W_OUTI = 12;
+  const int W_STOPCTL = 13; const int W_PPSTATE = 14;
+
+  // cycle-time measurement: 0 = 500H, 1 = 501H, 2 = 503H, 3 = 505H, 4 = 508H, 5 = 509H, 6 = 50AH, 7 = 510H
+  int   gMeasure;
+  dword gLastT[8];
+  dword gMinD[8], gMaxD[8];
+  long  gCount[8];
+  long  gVinFrames;                 // 588H-58AH frames counted while gMeasure = 2
+  long  g508Count;                  // 508H frames received (to know that $ values are from the new session)
+  // event capture
+  dword gTEnable, gTReady;          // first EV_ChargingEnabled = 1 and first SE_Ready = 1 (10 us units)
+  int   gUnlatchSeen, gSafeAtUnlatch, gLastLatch, gLastSafe;
+  char  gTxt[200];
+}
+
+// ===================================================================================================== helpers
+long nowMs() { return timeNow() / 100; }
+
+float sigVal(int w)
+{
+  if (w == W_INCOMPAT) return $SE_EVIncompatibility;
+  if (w == W_AUTH)     return $SE_EVAuthStatus;
+  if (w == W_STATUS)   return $SE_Status;
+  if (w == W_READY)    return $SE_Ready;
+  if (w == W_SAFE)     return $SE_SafeToUnlatch;
+  if (w == W_CANFAIL)  return $SE_CANCommFail;
+  if (w == W_SCD)      return $SE_ShortCircuitFail;
+  if (w == W_LATCH)    return $EV_ConnectorLatchStatus;
+  if (w == W_ENABLED)  return $EV_ChargingEnabled;
+  if (w == W_STOPCTL)  return $SE_StopControl;
+  if (w == W_STATE)    return getValue(EnvEVSE_State);
+  if (w == W_ERR)      return getValue(EnvEVSE_ErrorCode);
+  if (w == W_OUTI)     return getValue(EnvEVSE_OutI);
+  if (w == W_PPSTATE)  return getValue(EnvEVSE_PPState);
+  return -1;
+}
+
+// waits until the watched value equals v; returns the time taken in ms, or -1 on timeout
+long waitFor(int w, float v, long tmoMs)
+{
+  long t0, el;
+  t0 = nowMs();
+  while (1)
+  {
+    el = nowMs() - t0;
+    if (sigVal(w) == v) return el;
+    if (el >= tmoMs) return -1;
+    testWaitForTimeout(10);
+  }
+  return -1;
+}
+
+void chk(int cond, char id[], char txt[])
+{
+  if (cond) testStepPass(id, txt); else testStepFail(id, txt);
+}
+
+// unplug, clear faults and set the bench for the next test case
+void bench(int vinSel, int pack, int anyVehicle, int socStart, int timeScale)
+{
+  putValue(EnvEV_Plugged, 0);
+  putValue(EnvEV_Fault, 0);          putValue(EnvEVSE_Fault, 0);
+  putValue(EnvEVSE_SupplyV, 230);    putValue(EnvEVSE_AmbientC, 25);
+  putValue(EnvEV_VINSelect, vinSel); putValue(EnvEV_PackType, pack);  putValue(EnvEVSE_AnyVehicle, anyVehicle);
+  putValue(EnvEV_SoCStart, socStart); putValue(EnvEV_TimeScale, timeScale);
+  putValue(EnvEV_UserStop, 0);       putValue(EnvEVSE_UserStop, 0);   putValue(EnvEVSE_Approve, 0);
+  gMeasure = 0; gTEnable = 0; gTReady = 0; gUnlatchSeen = 0; gSafeAtUnlatch = -1; gLastLatch = 0; gVinFrames = 0;
+  testWaitForTimeout(1500);
+}
+
+// plug in and wait for two fresh 508H frames, so that $ signal values belong to the new session
+void plugIn()
+{
+  long n0, t0;
+  n0 = g508Count;
+  putValue(EnvEV_Plugged, 1);
+  t0 = nowMs();
+  while (g508Count < n0 + 2 && nowMs() - t0 < 2000) testWaitForTimeout(10);
+}
+
+// plug in a paired scooter and wait until energy transfer runs; returns 1 when charging
+int plugAndCharge()
+{
+  long d;
+  plugIn();
+  d = waitFor(W_STATUS, 1, 15000);
+  snprintf(gTxt, elcount(gTxt), "Energy transfer status = Charging after %d ms (limit 15 s)", d);
+  chk(d >= 0, "pre", gTxt);
+  return d >= 0;
+}
+
+void cyc(int k, dword t)
+{
+  dword d;
+  if (gMeasure != 1) { gLastT[k] = t; return; }
+  if (gLastT[k] > 0)
+  {
+    d = t - gLastT[k];
+    if (gCount[k] == 0 || d < gMinD[k]) gMinD[k] = d;
+    if (gCount[k] == 0 || d > gMaxD[k]) gMaxD[k] = d;
+    gCount[k]++;
+  }
+  gLastT[k] = t;
+}
+
+// ===================================================================================================== bus observers
+on message EV_500_Param1   { cyc(0, this.time); if (this.EV_ChargingEnabled == 1 && gTEnable == 0) gTEnable = this.time; }
+on message EV_501_Param2   { cyc(1, this.time); }
+on message EV_503_Param4
+{
+  cyc(2, this.time);
+  if (gLastLatch == 1 && this.EV_ConnectorLatchStatus == 0) { gUnlatchSeen = 1; gSafeAtUnlatch = gLastSafe; }
+  gLastLatch = this.EV_ConnectorLatchStatus;
+}
+on message EV_505_Param6   { cyc(3, this.time); }
+on message EVSE_508_Param1 { g508Count++; cyc(4, this.time); if (this.SE_Ready == 1 && gTReady == 0) gTReady = this.time; }
+on message EVSE_509_Param2 { cyc(5, this.time); }
+on message EVSE_50A_Param4 { cyc(6, this.time); gLastSafe = this.SE_SafeToUnlatch; }
+on message EVSE_510_Param3 { cyc(7, this.time); }
+on message EV_588_VIN1     { if (gMeasure == 2) gVinFrames++; }
+on message EV_589_VIN2     { if (gMeasure == 2) gVinFrames++; }
+on message EV_58A_VIN3     { if (gMeasure == 2) gVinFrames++; }
+
+// ===================================================================================================== test cases
+testcase TC01_Handshake_CycleTimes()
+{
+  int k, ok;
+  long d;
+  testCaseTitle("TC-01", "Handshake, frame cycle times and advertised EVSE ratings");
+  testCaseDescription("DV-COM-01. SYS-COM-001/002, SYS-CHG-010. Paired LFP scooter. All defined frames every 100 ms; handshake within 6 s; ratings 120 V / 20 A / 900 W, DC only.");
+  bench(0, 0, 0, 20, 30);
+  plugIn();
+  d = waitFor(W_INCOMPAT, 0, 6000);
+  snprintf(gTxt, elcount(gTxt), "EV compatibility confirmed (508H b2 = 0) %d ms after plug-in (limit 6000 ms)", d);
+  chk(d >= 0, "TC01.1", gTxt);
+  for (k = 0; k < 8; k++) { gCount[k] = 0; gLastT[k] = 0; }
+  gMeasure = 1;
+  testWaitForTimeout(3000);
+  gMeasure = 0;
+  for (k = 0; k < 8; k++)
+  {
+    ok = gCount[k] >= 25 && gMinD[k] >= 9000 && gMaxD[k] <= 11000;
+    snprintf(gTxt, elcount(gTxt), "Frame %d: %d intervals, min %.1f ms, max %.1f ms (limit 90-110 ms)  [0=500H 1=501H 2=503H 3=505H 4=508H 5=509H 6=50AH 7=510H]",
+             k, gCount[k], gMinD[k] / 100.0, gMaxD[k] / 100.0);
+    chk(ok, "TC01.2", gTxt);
+  }
+  snprintf(gTxt, elcount(gTxt), "Rated DC voltage %.1f V, available current %.1f A, available power %.0f W", $SE_RatedDCVoltage, $SE_AvailDCCurrent, $SE_AvailDCPower);
+  chk($SE_RatedDCVoltage > 119.9 && $SE_RatedDCVoltage < 120.1 && $SE_AvailDCCurrent <= 20.0 && $SE_AvailDCPower == 900, "TC01.3", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Capability DC = %d, AC = %d; confirmed voltage limit %.1f V (EV limit 60.0 V)", (int)$SE_DCChargingCapability, (int)$SE_ACChargingCapability, $SE_ConfirmedDCVoltLimit);
+  chk($SE_DCChargingCapability == 1 && $SE_ACChargingCapability == 0 && $SE_ConfirmedDCVoltLimit > 59.9 && $SE_ConfirmedDCVoltLimit < 60.1, "TC01.4", gTxt);
+}
+
+testcase TC02_PairedVIN_Authentication()
+{
+  long d;
+  testCaseTitle("TC-02", "Paired VIN: automatic authentication");
+  testCaseDescription("DV-COM-01. SYS-CNX-008, Annex EE.3.2. EVSE waits for authentication (508H b3 = 1) and accepts the paired VIN without user action; the scooter stops sending 588H-58AH.");
+  bench(0, 0, 0, 20, 30);
+  plugIn();
+  d = waitFor(W_AUTH, 2, 5000);
+  snprintf(gTxt, elcount(gTxt), "Authentication status = Success %d ms after plug-in (limit 5000 ms)", d);
+  chk(d >= 0, "TC02.1", gTxt);
+  chk($SE_WaitForAuth == 1, "TC02.2", "EVSE indicates Wait_For_Auth (508H b3 = 1)");
+  testWaitForTimeout(300);
+  gVinFrames = 0; gMeasure = 2;
+  testWaitForTimeout(1000);
+  gMeasure = 0;
+  snprintf(gTxt, elcount(gTxt), "VIN frames after authentication: %d in 1 s (expected 0)", gVinFrames);
+  chk(gVinFrames == 0, "TC02.3", gTxt);
+}
+
+testcase TC03_EnergyTransfer_Limits()
+{
+  int n, okI, okP;
+  float i, p, iMax, pMax;
+  float dT;
+  testCaseTitle("TC-03", "Short-circuit test before Ready; output within 20 A and 900 W");
+  testCaseDescription("DV-COM-01, DV-ELE-07. SYS-CHG-011, SYS-DCO-002/003, Annex EE.3.3a. Ready only after the >= 2 s short-circuit test that follows EV enable; current <= 20 A, power <= 900 W.");
+  bench(0, 0, 0, 20, 30);
+  if (!plugAndCharge()) return;
+  dT = (gTReady - gTEnable) / 100000.0;
+  snprintf(gTxt, elcount(gTxt), "EV enable -> EVSE Ready: %.2f s (short-circuit test, >= 2.0 s)", dT);
+  chk(gTEnable > 0 && gTReady > gTEnable && dT >= 1.95, "TC03.1", gTxt);
+  iMax = 0; pMax = 0; okI = 1; okP = 1;
+  for (n = 0; n < 100; n++)
+  {
+    i = $SE_DCOutputCurrent; p = $SE_DCOutputVoltage * $SE_DCOutputCurrent;
+    if (i > iMax) iMax = i;
+    if (p > pMax) pMax = p;
+    if (i > 20.05) okI = 0;
+    if (p > 905) okP = 0;
+    testWaitForTimeout(100);
+  }
+  snprintf(gTxt, elcount(gTxt), "Max output current over 10 s: %.1f A (limit 20.0 A)", iMax);   chk(okI, "TC03.2", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Max output power over 10 s: %.0f W (limit 900 W)", pMax);      chk(okP, "TC03.3", gTxt);
+}
+
+testcase TC04_NormalStop_ByScooter()
+{
+  long d;
+  testCaseTitle("TC-04", "Normal shutdown requested by the scooter; unlatch only when safe");
+  testCaseDescription("DV-COM-01. SYS-CHG-014/018, Annex EE.3.5. Current to 0, then SafeToUnlatch, then the scooter unlatches.");
+  bench(0, 0, 0, 20, 30);
+  if (!plugAndCharge()) return;
+  testWaitForTimeout(3000);
+  putValue(EnvEV_UserStop, 1);
+  d = waitFor(W_STATUS, 0, 3000);
+  snprintf(gTxt, elcount(gTxt), "Energy transfer status = Standby %d ms after the stop request (limit 3000 ms)", d);  chk(d >= 0, "TC04.1", gTxt);
+  d = waitFor(W_SAFE, 1, 3000);
+  snprintf(gTxt, elcount(gTxt), "SafeToUnlatch = 1 after %d ms more (limit 3000 ms)", d);                             chk(d >= 0, "TC04.2", gTxt);
+  d = waitFor(W_LATCH, 0, 3000);
+  snprintf(gTxt, elcount(gTxt), "Scooter unlatched after %d ms; SafeToUnlatch at that moment = %d", d, gSafeAtUnlatch);
+  chk(d >= 0 && gUnlatchSeen && gSafeAtUnlatch == 1, "TC04.3", gTxt);
+  chk(getValue(EnvEVSE_State) == 9, "TC04.4", "EVSE in D_Safe_To_Unlatch");
+}
+
+testcase TC05_UnknownVIN_OwnerApproves()
+{
+  long d;
+  testCaseTitle("TC-05", "Unknown VIN: waits for owner approval, then charges");
+  testCaseDescription("DV-COM-01. SYS-CNX-008. Status In_Progress while waiting; no energy transfer before approval; approval -> Success and charging.");
+  bench(1, 0, 0, 20, 30);
+  plugIn();
+  d = waitFor(W_AUTH, 3, 5000);
+  snprintf(gTxt, elcount(gTxt), "Authentication status = In_Progress after %d ms", d);   chk(d >= 0, "TC05.1", gTxt);
+  testWaitForTimeout(10000);
+  chk($SE_EVAuthStatus == 3 && $SE_Status == 0, "TC05.2", "After 10 s without approval: still In_Progress, no energy transfer");
+  putValue(EnvEVSE_Approve, 1);
+  d = waitFor(W_AUTH, 2, 1000);
+  snprintf(gTxt, elcount(gTxt), "Authentication status = Success %d ms after approval (limit 1000 ms)", d);  chk(d >= 0, "TC05.3", gTxt);
+  d = waitFor(W_STATUS, 1, 15000);
+  snprintf(gTxt, elcount(gTxt), "Energy transfer started %d ms after approval", d);    chk(d >= 0, "TC05.4", gTxt);
+}
+
+testcase TC06_UnknownVIN_Timeout()
+{
+  long d, t0;
+  testCaseTitle("TC-06", "Unknown VIN without approval: authentication fails after 60 s");
+  testCaseDescription("DV-COM-01. SYS-CNX-008, Annex EE.3.2 (failed or not received in 60 s -> B1). Code 603. Runs about 62 s.");
+  bench(1, 0, 0, 20, 30);
+  plugIn();
+  d = waitFor(W_STATE, 3, 6000);
+  chk(d >= 0, "TC06.1", "EVSE entered B2_Authentication");
+  t0 = nowMs();
+  d = waitFor(W_AUTH, 1, 62000);
+  snprintf(gTxt, elcount(gTxt), "Authentication status = Failed %.2f s after authentication started (expected 60 s +/- 1 s)", (nowMs() - t0) / 1000.0);
+  chk(d >= 59000 && d <= 61000, "TC06.2", gTxt);
+  testWaitForTimeout(200);
+  snprintf(gTxt, elcount(gTxt), "Error code %d (603), state %d (1 = B1_Connected), output current %.1f A", (int)getValue(EnvEVSE_ErrorCode), (int)getValue(EnvEVSE_State), getValue(EnvEVSE_OutI));
+  chk(getValue(EnvEVSE_ErrorCode) == 603 && getValue(EnvEVSE_State) == 1 && getValue(EnvEVSE_OutI) == 0, "TC06.3", gTxt);
+}
+
+testcase TC07_CAN_Timeout()
+{
+  long d, d2;
+  testCaseTitle("TC-07", "Scooter CAN lost during charging: stop on 1000 ms timeout");
+  testCaseDescription("DV-COM-01, DV-PRT-xx. SYS-COM-006, SYS-CHG-015, Annex FF.1. CANCommFail within 1.0-1.3 s, current 0 A, code 615.");
+  bench(0, 0, 0, 20, 30);
+  if (!plugAndCharge()) return;
+  testWaitForTimeout(2000);
+  putValue(EnvEV_Fault, 2);
+  d = waitFor(W_CANFAIL, 1, 2000);
+  snprintf(gTxt, elcount(gTxt), "CANCommFail set %d ms after the scooter went silent (expected 1000-1300 ms)", d);
+  chk(d >= 950 && d <= 1300, "TC07.1", gTxt);
+  d2 = waitFor(W_OUTI, 0, 500);
+  snprintf(gTxt, elcount(gTxt), "Output current 0 A %d ms later; error code %d (304)", d2, (int)getValue(EnvEVSE_ErrorCode));
+  chk(d2 >= 0 && getValue(EnvEVSE_ErrorCode) == 304, "TC07.2", gTxt);
+  putValue(EnvEV_Fault, 0);
+}
+
+testcase TC08_WrongProtocol()
+{
+  testCaseTitle("TC-08", "Scooter with another control protocol number is refused");
+  testCaseDescription("DV-COM-01. SYS-CHG-013, Annex EE.3.2. 501H byte 0 = 2: EVSE keeps EV incompatible, code 306, no energy transfer.");
+  bench(0, 0, 0, 20, 30);
+  putValue(EnvEV_Fault, 3);
+  plugIn();
+  testWaitForTimeout(7000);
+  snprintf(gTxt, elcount(gTxt), "Incompatibility = %d, error code %d, status %d", (int)$SE_EVIncompatibility, (int)getValue(EnvEVSE_ErrorCode), (int)$SE_Status);
+  chk($SE_EVIncompatibility == 1 && getValue(EnvEVSE_ErrorCode) == 306 && $SE_Status == 0, "TC08.1", gTxt);
+  putValue(EnvEV_Fault, 0);
+}
+
+testcase TC09_ShortCircuitTestFail()
+{
+  long d;
+  testCaseTitle("TC-09", "Short-circuit test failure blocks energy transfer");
+  testCaseDescription("DV-PRT-xx. SYS-PRT-007, Annex EE.3.3a. 50AH byte 1 b6 set, code 207, no Charging status.");
+  bench(0, 0, 0, 20, 30);
+  putValue(EnvEVSE_Fault, 2);
+  plugIn();
+  d = waitFor(W_SCD, 1, 10000);
+  snprintf(gTxt, elcount(gTxt), "ShortCircuitFail set after %d ms; error code %d; status %d", d, (int)getValue(EnvEVSE_ErrorCode), (int)$SE_Status);
+  chk(d >= 0 && getValue(EnvEVSE_ErrorCode) == 207 && $SE_Status == 0, "TC09.1", gTxt);
+  putValue(EnvEVSE_Fault, 0);
+}
+
+testcase TC10_Derating_LowMains()
+{
+  float p;
+  testCaseTitle("TC-10", "Low mains: output power derated at once");
+  testCaseDescription("DV-ELE-01. SYS-INP-003. NMC scooter; mains 185 V -> input current held at 5.0 A -> P_out <= 838 W; advertised power < 900 W.");
+  bench(0, 1, 0, 20, 1);
+  if (!plugAndCharge()) return;
+  testWaitForTimeout(3000);
+  putValue(EnvEVSE_SupplyV, 185);
+  testWaitForTimeout(1000);
+  p = getValue(EnvEVSE_OutP);
+  snprintf(gTxt, elcount(gTxt), "Output power %.0f W at 185 V (limit 838 W); advertised %.0f W", p, $SE_AvailDCPower);
+  chk(p <= 840 && $SE_AvailDCPower < 900, "TC10.1", gTxt);
+}
+
+testcase TC11_Stop_FromCharger()
+{
+  long d;
+  testCaseTitle("TC-11", "Stop from the charger button: normal shutdown");
+  testCaseDescription("DV-HMI-01. SYS-HMI-004. StopControl set, current to 0, code I601, scooter unlatches when safe.");
+  bench(0, 0, 0, 20, 30);
+  if (!plugAndCharge()) return;
+  testWaitForTimeout(3000);
+  putValue(EnvEVSE_UserStop, 1);
+  d = waitFor(W_STOPCTL, 1, 500);
+  snprintf(gTxt, elcount(gTxt), "EVSE StopControl = 1 after %d ms", d);   chk(d >= 0, "TC11.1", gTxt);
+  d = waitFor(W_STATUS, 0, 3000);
+  snprintf(gTxt, elcount(gTxt), "Status = Standby after %d ms more; code %d (601 = I601)", d, (int)getValue(EnvEVSE_ErrorCode));
+  chk(d >= 0 && getValue(EnvEVSE_ErrorCode) == 601, "TC11.2", gTxt);
+  d = waitFor(W_LATCH, 0, 4000);
+  snprintf(gTxt, elcount(gTxt), "Scooter unlatched after %d ms with SafeToUnlatch = %d", d, gSafeAtUnlatch);
+  chk(d >= 0 && gSafeAtUnlatch == 1, "TC11.3", gTxt);
+}
+
+testcase TC12_Unplug_UnderLoad()
+{
+  long d, d2;
+  testCaseTitle("TC-12", "Connector pulled under load: PP-loss emergency stop (V900)");
+  testCaseDescription("DV-SAF-02. SYS-CHG-007 / SYS-CHG-016 / SSR-CTL-002. PP leaves the valid window -> 20 ms hardware filter -> relays open (E302) within 30 ms; then state A.");
+  bench(0, 0, 0, 20, 30);
+  if (!plugAndCharge()) return;
+  testWaitForTimeout(3000);
+  putValue(EnvEV_Plugged, 0);
+  d = waitFor(W_OUTI, 0, 100);
+  snprintf(gTxt, elcount(gTxt), "Output current 0 A %d ms after unplugging (limit 30 ms; 20 ms PP filter, sim tick 4 ms)", d);
+  chk(d >= 0 && d <= 30, "TC12.1", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Error code %d (302 = E302 PP-loss emergency)", (int)getValue(EnvEVSE_ErrorCode));
+  chk(getValue(EnvEVSE_ErrorCode) == 302, "TC12.2", gTxt);
+  d2 = waitFor(W_STATE, 0, 500);
+  snprintf(gTxt, elcount(gTxt), "EVSE in A_Unplugged %d ms later (PP not connected for 100 ms)", d2);
+  chk(d2 >= 0, "TC12.3", gTxt);
+}
+
+testcase TC13_PP_Sense()
+{
+  float v;
+  testCaseTitle("TC-13", "PP sense: not connected and valid window (V900, no CP)");
+  testCaseDescription("DV-CTL-01. SYS-CHG-004 / 009 / 021 / 022. V_PP < 0.30 V unplugged; 0.45-0.90 V (0.652 V nominal) plugged into a listed scooter; the session starts without CP.");
+  bench(0, 0, 0, 20, 30);
+  v = getValue(EnvEVSE_PP_V);
+  snprintf(gTxt, elcount(gTxt), "Unplugged: V_PP = %.3f V, PP state %d (0 = not connected)", v, (int)getValue(EnvEVSE_PPState));
+  chk(v < 0.30 && getValue(EnvEVSE_PPState) == 0, "TC13.1", gTxt);
+  plugIn();
+  v = getValue(EnvEVSE_PP_V);
+  snprintf(gTxt, elcount(gTxt), "Plugged: V_PP = %.3f V (window 0.45-0.90 V), PP state %d (1 = valid)", v, (int)getValue(EnvEVSE_PPState));
+  chk(v >= 0.45 && v <= 0.90 && getValue(EnvEVSE_PPState) == 1, "TC13.2", gTxt);
+  snprintf(gTxt, elcount(gTxt), "EVSE state %d (>= 1: session started without CP)", (int)getValue(EnvEVSE_State));
+  chk(getValue(EnvEVSE_State) >= 1, "TC13.3", gTxt);
+}
+
+testcase TC14_PP_R_Open()
+{
+  long d;
+  testCaseTitle("TC-14", "PP-R open in the cable: PP fault band, no energy transfer");
+  testCaseDescription("DV-CTL-01. SYS-CHG-006 / P-22. V_PP about 4.75 V -> fault band -> E301 within 100 ms; the scooter's PP-Detect also reads open and stays silent.");
+  bench(0, 0, 0, 20, 30);
+  putValue(EnvEVSE_Fault, 6);
+  putValue(EnvEV_Plugged, 1);
+  d = waitFor(W_ERR, 301, 1000);
+  snprintf(gTxt, elcount(gTxt), "E301 after %d ms (limit 100 ms); V_PP = %.2f V; PP state %d (2 = fault)", d, getValue(EnvEVSE_PP_V), (int)getValue(EnvEVSE_PPState));
+  chk(d >= 0 && d <= 100 && getValue(EnvEVSE_PPState) == 2, "TC14.1", gTxt);
+  testWaitForTimeout(2000);
+  snprintf(gTxt, elcount(gTxt), "No energy transfer: state %d, output current %.1f A", (int)getValue(EnvEVSE_State), getValue(EnvEVSE_OutI));
+  chk(getValue(EnvEVSE_State) >= 10 && getValue(EnvEVSE_OutI) == 0, "TC14.2", gTxt);
+  putValue(EnvEVSE_Fault, 0);
+}
+
+testcase TC15_EV_Contactor_Opens()
+{
+  long d;
+  testCaseTitle("TC-15", "Scooter opens its battery contactor under load: current-collapse emergency");
+  testCaseDescription("DV-SAF-02 / DV-CTL-03. SYS-PRT-018, SF-07, P-40. Without CP the scooter has no hard-wired stop; the charger must stop within 30 ms (E308).");
+  bench(0, 0, 0, 20, 30);
+  if (!plugAndCharge()) return;
+  testWaitForTimeout(3000);
+  putValue(EnvEV_Fault, 4);
+  d = waitFor(W_ERR, 308, 100);
+  snprintf(gTxt, elcount(gTxt), "E308 %d ms after the contactor opened (limit 30 ms)", d);
+  chk(d >= 0 && d <= 30, "TC15.1", gTxt);
+  testWaitForTimeout(300);
+  snprintf(gTxt, elcount(gTxt), "EVSE state %d (10 / 11 = error shutdown / hold); 508H ChargingSysError %d", (int)getValue(EnvEVSE_State), (int)$SE_ChargingSysError);
+  chk(getValue(EnvEVSE_State) >= 10 && $SE_ChargingSysError == 1, "TC15.2", gTxt);
+  putValue(EnvEV_Fault, 0);
+}
+
+testcase TC16_Standard_EV_Needs_CP()
+{
+  long d;
+  testCaseTitle("TC-16", "Standard Type 7 EV that needs CP: never energised");
+  testCaseDescription("DV-INT-01. SYS-SAF-009 / D-02. The EV waits for a CP signal that V900 does not have and never starts CAN; the charger ends the attempt on the 6 s handshake timeout (E305).");
+  bench(0, 0, 0, 20, 30);
+  putValue(EnvEV_Fault, 5);
+  putValue(EnvEV_Plugged, 1);
+  d = waitFor(W_ERR, 305, 8000);
+  snprintf(gTxt, elcount(gTxt), "E305 after %d ms (expected 6.0-6.3 s)", d);
+  chk(d >= 5900 && d <= 6300, "TC16.1", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Never energised: Ready %d, status %d, output current %.1f A", (int)$SE_Ready, (int)$SE_Status, getValue(EnvEVSE_OutI));
+  chk($SE_Ready == 0 && $SE_Status == 0 && getValue(EnvEVSE_OutI) == 0, "TC16.2", gTxt);
+  putValue(EnvEV_Fault, 0);
+}
+
+// ===================================================================================================== main
+void MainTest()
+{
+  testModuleTitle("V900 (PP-only, no CP) LECCS V2 DC charging - CAN protocol and sequence tests");
+  testModuleDescription("Simulated EVSE (EVSE_V900.can) and scooter (EV_Scooter_V900.can) on one CAN channel at 500 kbit/s. Database LECCS_IS17017-31_V2_V900.dbc.");
+  TC01_Handshake_CycleTimes();
+  TC02_PairedVIN_Authentication();
+  TC03_EnergyTransfer_Limits();
+  TC04_NormalStop_ByScooter();
+  TC05_UnknownVIN_OwnerApproves();
+  TC06_UnknownVIN_Timeout();
+  TC07_CAN_Timeout();
+  TC08_WrongProtocol();
+  TC09_ShortCircuitTestFail();
+  TC10_Derating_LowMains();
+  TC11_Stop_FromCharger();
+  TC12_Unplug_UnderLoad();
+  TC13_PP_Sense();
+  TC14_PP_R_Open();
+  TC15_EV_Contactor_Opens();
+  TC16_Standard_EV_Needs_CP();
+  putValue(EnvEV_Plugged, 0);
+}

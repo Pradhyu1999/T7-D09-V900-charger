@@ -1,0 +1,690 @@
+VERSION "LECCS-V900-1.0"
+
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: EV EVSE
+
+
+BO_ 1280 EV_500_Param1: 8 EV
+ SG_ EV_EnergyTransferSysErr : 0|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_BattOvervoltage : 1|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_BattUndervoltage : 2|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_BattCurrentDeviationErr : 3|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_HighBattTemp : 4|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_BattVoltDeviationErr : 5|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_ChargingEnabled : 8|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_ChargingPosition : 10|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_ChargingStopControl : 11|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_DigitalCommToggle : 13|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_ReqDCCurrent : 16|16@1+ (0.1,0) [0|6553.5] "A" EVSE
+ SG_ EV_DCVoltageTarget : 32|16@1+ (0.1,0) [0|6553.5] "V" EVSE
+ SG_ EV_DCVoltageLimit : 48|16@1+ (0.1,0) [0|6553.5] "V" EVSE
+
+BO_ 1281 EV_501_Param2: 8 EV
+ SG_ EV_ControlProtocolNum : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_BatterySoC : 8|8@1+ (1,0) [0|255] "%" EVSE
+ SG_ EV_MaxChargingTime : 16|16@1+ (1,0) [0|65535] "min" EVSE
+ SG_ EV_EstChargingTime : 32|16@1+ (1,0) [0|65535] "min" EVSE
+
+BO_ 1282 EV_502_Param3: 8 EV
+ SG_ EV_VoltageControlOption : 0|1@1+ (1,0) [0|1] "" EVSE
+
+BO_ 1283 EV_503_Param4: 8 EV
+ SG_ EV_ReqChargingMode : 0|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_ConnectorLatchStatus : 1|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_ChargingError : 2|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_ACVoltageError : 3|1@1+ (1,0) [0|1] "" EVSE
+ SG_ EV_OBCError : 4|1@1+ (1,0) [0|1] "" EVSE
+
+BO_ 1284 EV_504_Param5: 8 EV
+ SG_ EV_ACVoltLimitMax : 0|16@1+ (0.1,0) [0|6553.5] "V" EVSE
+ SG_ EV_ACVoltLimitMin : 16|16@1+ (0.1,0) [0|6553.5] "V" EVSE
+ SG_ EV_OBCRatedCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" EVSE
+ SG_ EV_OBCRatedPower : 48|8@1+ (0.1,0) [0|25.5] "kW" EVSE
+
+BO_ 1285 EV_505_Param6: 8 EV
+ SG_ EV_BMSBattVoltage : 0|16@1+ (0.1,0) [0|6553.5] "V" EVSE
+ SG_ EV_BMSChargingCurrent : 16|16@1+ (0.1,0) [0|6553.5] "A" EVSE
+
+BO_ 1408 EV_580_ID1: 8 EV
+ SG_ EV_ID_C01 : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C02 : 8|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C03 : 16|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C04 : 24|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C05 : 32|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C06 : 40|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C07 : 48|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C08 : 56|8@1+ (1,0) [0|255] "" EVSE
+
+BO_ 1409 EV_581_ID2: 8 EV
+ SG_ EV_ID_C09 : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C10 : 8|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C11 : 16|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C12 : 24|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C13 : 32|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C14 : 40|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C15 : 48|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ID_C16 : 56|8@1+ (1,0) [0|255] "" EVSE
+
+BO_ 1410 EV_582_ProtocolID1: 8 EV
+ SG_ EV_ProtID_C01 : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C02 : 8|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C03 : 16|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C04 : 24|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C05 : 32|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C06 : 40|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C07 : 48|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C08 : 56|8@1+ (1,0) [0|255] "" EVSE
+
+BO_ 1411 EV_583_ProtocolID2: 8 EV
+ SG_ EV_ProtID_C09 : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C10 : 8|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C11 : 16|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C12 : 24|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C13 : 32|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C14 : 40|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C15 : 48|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_ProtID_C16 : 56|8@1+ (1,0) [0|255] "" EVSE
+
+BO_ 1416 EV_588_VIN1: 8 EV
+ SG_ EV_VIN_C01 : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C02 : 8|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C03 : 16|8@1+ (1,0) [0|255] "" EVSE
+
+BO_ 1417 EV_589_VIN2: 8 EV
+ SG_ EV_VIN_C04 : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C05 : 8|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C06 : 16|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C07 : 24|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C08 : 32|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C09 : 40|8@1+ (1,0) [0|255] "" EVSE
+
+BO_ 1418 EV_58A_VIN3: 8 EV
+ SG_ EV_VIN_C10 : 0|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C11 : 8|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C12 : 16|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C13 : 24|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C14 : 32|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C15 : 40|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C16 : 48|8@1+ (1,0) [0|255] "" EVSE
+ SG_ EV_VIN_C17 : 56|8@1+ (1,0) [0|255] "" EVSE
+
+BO_ 1288 EVSE_508_Param1: 8 EVSE
+ SG_ SE_ChargingSysError : 0|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_Malfunction : 1|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_EVIncompatibility : 2|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_WaitForAuth : 3|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_EVAuthStatus : 4|3@1+ (1,0) [0|7] "" EV
+ SG_ SE_StopControl : 8|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_Status : 9|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_Ready : 11|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_ChargingDisable : 13|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_DigitalCommToggle : 14|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_ReqUnlockLatch : 15|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_RatedDCVoltage : 16|16@1+ (0.1,0) [0|6553.5] "V" EV
+ SG_ SE_AvailDCCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" EV
+ SG_ SE_ConfirmedDCVoltLimit : 48|16@1+ (0.1,0) [0|6553.5] "V" EV
+
+BO_ 1289 EVSE_509_Param2: 8 EVSE
+ SG_ SE_ControlProtocolNum : 0|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_AvailDCPower : 8|8@1+ (50,0) [0|12750] "W" EV
+ SG_ SE_DCOutputVoltage : 16|16@1+ (0.1,0) [0|6553.5] "V" EV
+ SG_ SE_DCOutputCurrent : 32|16@1+ (0.1,0) [0|6553.5] "A" EV
+ SG_ SE_RemainingChgTime : 48|16@1+ (1,0) [0|65535] "min" EV
+
+BO_ 1296 EVSE_510_Param3: 8 EVSE
+ SG_ SE_VoltageControlOption : 1|1@1+ (1,0) [0|1] "" EV
+
+BO_ 1290 EVSE_50A_Param4: 8 EVSE
+ SG_ SE_ACChargingCapability : 0|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_DCChargingCapability : 1|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_SafeToUnlatch : 2|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_ChargingMode : 3|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_RectifierOverload : 8|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_DCOverCurrent : 9|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_DCOverVoltage : 10|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_DCUnderVoltage : 11|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_OverTemperature : 12|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_CANCommFail : 13|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_ShortCircuitFail : 14|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_MCBError : 16|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_ACInputOverCurrent : 17|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_ACInputOverVoltage : 18|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_ACInputUnderVoltage : 19|1@1+ (1,0) [0|1] "" EV
+ SG_ SE_EarthFault : 20|1@1+ (1,0) [0|1] "" EV
+
+BO_ 1291 EVSE_50B_Param5: 8 EVSE
+ SG_ SE_AvailACCurrent : 0|16@1+ (0.1,0) [0|6553.5] "A" EV
+ SG_ SE_ACVoltLimitMax : 16|16@1+ (0.1,0) [0|6553.5] "V" EV
+ SG_ SE_ACVoltLimitMin : 32|16@1+ (0.1,0) [0|6553.5] "V" EV
+ SG_ SE_ACOutputCurrent : 48|16@1+ (0.1,0) [0|6553.5] "A" EV
+
+BO_ 1412 EVSE_584_ID1: 8 EVSE
+ SG_ SE_ID_C01 : 0|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C02 : 8|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C03 : 16|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C04 : 24|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C05 : 32|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C06 : 40|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C07 : 48|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C08 : 56|8@1+ (1,0) [0|255] "" EV
+
+BO_ 1413 EVSE_585_ID2: 8 EVSE
+ SG_ SE_ID_C09 : 0|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C10 : 8|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C11 : 16|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C12 : 24|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C13 : 32|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C14 : 40|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C15 : 48|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ID_C16 : 56|8@1+ (1,0) [0|255] "" EV
+
+BO_ 1414 EVSE_586_ProtocolID1: 8 EVSE
+ SG_ SE_ProtID_C01 : 0|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C02 : 8|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C03 : 16|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C04 : 24|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C05 : 32|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C06 : 40|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C07 : 48|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C08 : 56|8@1+ (1,0) [0|255] "" EV
+
+BO_ 1415 EVSE_587_ProtocolID2: 8 EVSE
+ SG_ SE_ProtID_C09 : 0|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C10 : 8|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C11 : 16|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C12 : 24|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C13 : 32|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C14 : 40|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C15 : 48|8@1+ (1,0) [0|255] "" EV
+ SG_ SE_ProtID_C16 : 56|8@1+ (1,0) [0|255] "" EV
+
+
+CM_ "LECCS (Light Electric Combined Charging System) DC charging communication per Draft IS 17017-31 Version 2 (Annex FF, Tables FF.2 and FF.3), classical CAN 2.0A, 500 kbit/s, 100 ms cycle, 1000 ms timeout. Point-to-point EV - EVSE link. Built for the V900 900 W DC-only EVSE; source tables: github.com/chargeforbharat/LECCS. Corrections against the repo DBC: Intel unsigned byte-wise ID and VIN characters (repo used invalid byte order @4), duplicate signals removed from 505H, 587H signal name fixed, units fixed, cycle times and start values added.";
+CM_ BU_ EV "Light electric vehicle (scooter) with Type 7 DC inlet. Sends 500H-505H, 580H-583H, 588H-58AH.";
+CM_ BU_ EVSE "Off-board charger (V900, 900 W DC-only). Sends 508H, 509H, 510H, 50AH, 584H-587H. 50BH is AC-only and not sent by V900.";
+CM_ BO_ 1280 "EV status flags and charging request (Table FF.2, CAN-ID 500H). Data frame 1 of the EV cycle.";
+CM_ SG_ 1280 EV_EnergyTransferSysErr "Energy transfer system error: malfunction caused by EV or EVSE and detected by EV.";
+CM_ SG_ 1280 EV_BattOvervoltage "Battery voltage exceeds the maximum limit specified by the EV.";
+CM_ SG_ 1280 EV_BattUndervoltage "Battery voltage is below the lower limit specified by the EV.";
+CM_ SG_ 1280 EV_BattCurrentDeviationErr "DC output current deviates from the EV requested current.";
+CM_ SG_ 1280 EV_HighBattTemp "EV battery temperature exceeds the maximum limit.";
+CM_ SG_ 1280 EV_BattVoltDeviationErr "EV battery voltage deviates from the DC output voltage measured by the EVSE.";
+CM_ SG_ 1280 EV_ChargingEnabled "Charge permission status of the EV. 1 lets the EVSE start the short-circuit test (EE.3.3a).";
+CM_ SG_ 1280 EV_ChargingPosition "EV position for charging.";
+CM_ SG_ 1280 EV_ChargingStopControl "Transition of the EV to the stop process of energy transfer.";
+CM_ SG_ 1280 EV_DigitalCommToggle "Set to 1 to indicate that communication is to be stopped.";
+CM_ SG_ 1280 EV_ReqDCCurrent "DC current requested by the EV during charging. Valid range 0..120 A.";
+CM_ SG_ 1280 EV_DCVoltageTarget "Targeted charging voltage at the vehicle inlet terminals. Valid range 0..120 V; 0xFFFF = not available.";
+CM_ SG_ 1280 EV_DCVoltageLimit "Maximum voltage at the vehicle inlet terminals at which the EVSE stops charging to protect the battery. Valid range 0..120 V; 0xFFFF = not available.";
+CM_ BO_ 1281 "EV protocol number, state of charge and charging times (Table FF.2, CAN-ID 501H). Data frame 2 of the EV cycle.";
+CM_ SG_ 1281 EV_ControlProtocolNum "Software version number of the control protocol the EV deals with. 1 = version 2. Checked by the EVSE in the handshake (EE.3.2).";
+CM_ SG_ 1281 EV_BatterySoC "Battery state of charge. Valid 0..100 %; 0xFF = not available.";
+CM_ SG_ 1281 EV_MaxChargingTime "Maximum charging time permitted by the EV. Valid range 0..65534 min; 0xFFFF = not available.";
+CM_ SG_ 1281 EV_EstChargingTime "Estimated remaining time before the end of charging, calculated by the EV. Valid range 0..65534 min; 0xFFFF = not available.";
+CM_ BO_ 1282 "EV voltage control option (Table FF.2, CAN-ID 502H).";
+CM_ SG_ 1282 EV_VoltageControlOption "EV requires the EVSE to hold the DC output voltage at the DC output voltage target parameter.";
+CM_ BO_ 1283 "EV requested charging mode, latch status and EV errors (Table FF.2, CAN-ID 503H). Data frame 3 of the EV cycle.";
+CM_ SG_ 1283 EV_ReqChargingMode "Charging mode requested by the EV. Note: opposite coding to EVSE_50A SE_ChargingMode.";
+CM_ SG_ 1283 EV_ConnectorLatchStatus "Electromagnetic latching status of the vehicle connector.";
+CM_ SG_ 1283 EV_ChargingError "Generic EV fault preventing charging.";
+CM_ SG_ 1283 EV_ACVoltageError "Error in the AC voltage from the EVSE (AC mode).";
+CM_ SG_ 1283 EV_OBCError "Error caused by the EV on-board charger (AC mode).";
+CM_ BO_ 1284 "EV on-board charger limits (Table FF.2, CAN-ID 504H). Only for EVs with AC charging capability; a DC-only EVSE such as the V900 ignores it.";
+CM_ SG_ 1284 EV_ACVoltLimitMax "Maximum rated voltage the on-board charger can operate at. Valid range 0..500 V; 0xFFFF = not available.";
+CM_ SG_ 1284 EV_ACVoltLimitMin "Minimum rated voltage the on-board charger can operate at. Valid range 0..500 V; 0xFFFF = not available.";
+CM_ SG_ 1284 EV_OBCRatedCurrent "Maximum rated current the on-board charger can operate at. Valid range 0..32 A; 0xFFFF = not available.";
+CM_ SG_ 1284 EV_OBCRatedPower "Maximum rated power of the on-board charger. Valid 0..18 kW; 0xFF = not available.";
+CM_ BO_ 1285 "BMS battery voltage and charging current (Table FF.2, CAN-ID 505H). DC charging only; data frame 5 of the EV cycle.";
+CM_ SG_ 1285 EV_BMSBattVoltage "Battery voltage measured by the EV BMS. Valid range 0..500 V; 0xFFFF = not available.";
+CM_ SG_ 1285 EV_BMSChargingCurrent "Charging current measured by the EV BMS. Valid range 0..120 A.";
+CM_ BO_ 1408 "EV identification, low part: serial number per ISO 3297:2017, ASCII characters 1-8.";
+CM_ SG_ 1408 EV_ID_C01 "EV identification, character 1 (ASCII; 0x00 = unused).";
+CM_ SG_ 1408 EV_ID_C02 "EV identification, character 2 (ASCII; 0x00 = unused).";
+CM_ SG_ 1408 EV_ID_C03 "EV identification, character 3 (ASCII; 0x00 = unused).";
+CM_ SG_ 1408 EV_ID_C04 "EV identification, character 4 (ASCII; 0x00 = unused).";
+CM_ SG_ 1408 EV_ID_C05 "EV identification, character 5 (ASCII; 0x00 = unused).";
+CM_ SG_ 1408 EV_ID_C06 "EV identification, character 6 (ASCII; 0x00 = unused).";
+CM_ SG_ 1408 EV_ID_C07 "EV identification, character 7 (ASCII; 0x00 = unused).";
+CM_ SG_ 1408 EV_ID_C08 "EV identification, character 8 (ASCII; 0x00 = unused).";
+CM_ BO_ 1409 "EV identification, high part: ASCII characters 9-16.";
+CM_ SG_ 1409 EV_ID_C09 "EV identification, character 9 (ASCII; 0x00 = unused).";
+CM_ SG_ 1409 EV_ID_C10 "EV identification, character 10 (ASCII; 0x00 = unused).";
+CM_ SG_ 1409 EV_ID_C11 "EV identification, character 11 (ASCII; 0x00 = unused).";
+CM_ SG_ 1409 EV_ID_C12 "EV identification, character 12 (ASCII; 0x00 = unused).";
+CM_ SG_ 1409 EV_ID_C13 "EV identification, character 13 (ASCII; 0x00 = unused).";
+CM_ SG_ 1409 EV_ID_C14 "EV identification, character 14 (ASCII; 0x00 = unused).";
+CM_ SG_ 1409 EV_ID_C15 "EV identification, character 15 (ASCII; 0x00 = unused).";
+CM_ SG_ 1409 EV_ID_C16 "EV identification, character 16 (ASCII; 0x00 = unused).";
+CM_ BO_ 1410 "EV protocol identifier, part 1: ASCII characters 1-8.";
+CM_ SG_ 1410 EV_ProtID_C01 "EV protocol identifier, character 1 (ASCII; 0x00 = unused).";
+CM_ SG_ 1410 EV_ProtID_C02 "EV protocol identifier, character 2 (ASCII; 0x00 = unused).";
+CM_ SG_ 1410 EV_ProtID_C03 "EV protocol identifier, character 3 (ASCII; 0x00 = unused).";
+CM_ SG_ 1410 EV_ProtID_C04 "EV protocol identifier, character 4 (ASCII; 0x00 = unused).";
+CM_ SG_ 1410 EV_ProtID_C05 "EV protocol identifier, character 5 (ASCII; 0x00 = unused).";
+CM_ SG_ 1410 EV_ProtID_C06 "EV protocol identifier, character 6 (ASCII; 0x00 = unused).";
+CM_ SG_ 1410 EV_ProtID_C07 "EV protocol identifier, character 7 (ASCII; 0x00 = unused).";
+CM_ SG_ 1410 EV_ProtID_C08 "EV protocol identifier, character 8 (ASCII; 0x00 = unused).";
+CM_ BO_ 1411 "EV protocol identifier, part 2: ASCII characters 9-16.";
+CM_ SG_ 1411 EV_ProtID_C09 "EV protocol identifier, character 9 (ASCII; 0x00 = unused).";
+CM_ SG_ 1411 EV_ProtID_C10 "EV protocol identifier, character 10 (ASCII; 0x00 = unused).";
+CM_ SG_ 1411 EV_ProtID_C11 "EV protocol identifier, character 11 (ASCII; 0x00 = unused).";
+CM_ SG_ 1411 EV_ProtID_C12 "EV protocol identifier, character 12 (ASCII; 0x00 = unused).";
+CM_ SG_ 1411 EV_ProtID_C13 "EV protocol identifier, character 13 (ASCII; 0x00 = unused).";
+CM_ SG_ 1411 EV_ProtID_C14 "EV protocol identifier, character 14 (ASCII; 0x00 = unused).";
+CM_ SG_ 1411 EV_ProtID_C15 "EV protocol identifier, character 15 (ASCII; 0x00 = unused).";
+CM_ SG_ 1411 EV_ProtID_C16 "EV protocol identifier, character 16 (ASCII; 0x00 = unused).";
+CM_ BO_ 1416 "EV vehicle identifier (VIN) part 1 = WMI, ASCII characters 1-3 in bytes 0-2; bytes 3-7 = 0x00. Used by the EVSE for authentication (EE.3.2). Sent until authentication is complete.";
+CM_ SG_ 1416 EV_VIN_C01 "VIN (WMI), character 1 (ASCII; 0x00 = unused).";
+CM_ SG_ 1416 EV_VIN_C02 "VIN (WMI), character 2 (ASCII; 0x00 = unused).";
+CM_ SG_ 1416 EV_VIN_C03 "VIN (WMI), character 3 (ASCII; 0x00 = unused).";
+CM_ BO_ 1417 "EV vehicle identifier (VIN) part 2 = VDS, ASCII characters 4-9 in bytes 0-5; bytes 6-7 = 0x00.";
+CM_ SG_ 1417 EV_VIN_C04 "VIN (VDS), character 4 (ASCII; 0x00 = unused).";
+CM_ SG_ 1417 EV_VIN_C05 "VIN (VDS), character 5 (ASCII; 0x00 = unused).";
+CM_ SG_ 1417 EV_VIN_C06 "VIN (VDS), character 6 (ASCII; 0x00 = unused).";
+CM_ SG_ 1417 EV_VIN_C07 "VIN (VDS), character 7 (ASCII; 0x00 = unused).";
+CM_ SG_ 1417 EV_VIN_C08 "VIN (VDS), character 8 (ASCII; 0x00 = unused).";
+CM_ SG_ 1417 EV_VIN_C09 "VIN (VDS), character 9 (ASCII; 0x00 = unused).";
+CM_ BO_ 1418 "EV vehicle identifier (VIN) part 3 = VIS, ASCII characters 10-17 in bytes 0-7.";
+CM_ SG_ 1418 EV_VIN_C10 "VIN (VIS), character 10 (ASCII; 0x00 = unused).";
+CM_ SG_ 1418 EV_VIN_C11 "VIN (VIS), character 11 (ASCII; 0x00 = unused).";
+CM_ SG_ 1418 EV_VIN_C12 "VIN (VIS), character 12 (ASCII; 0x00 = unused).";
+CM_ SG_ 1418 EV_VIN_C13 "VIN (VIS), character 13 (ASCII; 0x00 = unused).";
+CM_ SG_ 1418 EV_VIN_C14 "VIN (VIS), character 14 (ASCII; 0x00 = unused).";
+CM_ SG_ 1418 EV_VIN_C15 "VIN (VIS), character 15 (ASCII; 0x00 = unused).";
+CM_ SG_ 1418 EV_VIN_C16 "VIN (VIS), character 16 (ASCII; 0x00 = unused).";
+CM_ SG_ 1418 EV_VIN_C17 "VIN (VIS), character 17 (ASCII; 0x00 = unused).";
+CM_ BO_ 1288 "EVSE status flags, authentication and output limits (Table FF.3, CAN-ID 508H). Data frame 1 of the EVSE cycle.";
+CM_ SG_ 1288 SE_ChargingSysError "Charging system error: malfunction caused by EV or EVSE, detected by the EVSE.";
+CM_ SG_ 1288 SE_Malfunction "Malfunction caused by the EV supply equipment.";
+CM_ SG_ 1288 SE_EVIncompatibility "Compatibility of the EV (including battery) with the EVSE DC output voltage. Initial value 1 until the handshake checks pass.";
+CM_ SG_ 1288 SE_WaitForAuth "EVSE requires EV authentication (by VIN in 588H-58AH) before charging.";
+CM_ SG_ 1288 SE_EVAuthStatus "EV authentication status. On Failed, or no result within 60 s, EV and EVSE go to B1 (EE.3.2).";
+CM_ SG_ 1288 SE_StopControl "EVSE proceeds with the shutdown process.";
+CM_ SG_ 1288 SE_Status "Energy transfer status of the EVSE.";
+CM_ SG_ 1288 SE_Ready "EVSE is ready for charging (not waiting). Not set before the end of the short-circuit test (EE.3.1).";
+CM_ SG_ 1288 SE_ChargingDisable "Charge permission status of the EVSE.";
+CM_ SG_ 1288 SE_DigitalCommToggle "Set to 1 to indicate that communication is to be stopped.";
+CM_ SG_ 1288 SE_ReqUnlockLatch "Request to the EV to unlock the charging handle latch.";
+CM_ SG_ 1288 SE_RatedDCVoltage "Rated DC output voltage at the vehicle connector terminals. V900: 120.0 V. Valid range 0..120 V; 0xFFFF = not available.";
+CM_ SG_ 1288 SE_AvailDCCurrent "Available DC output current. V900: 20.0 A (reduced when derating). Changed at most once every 20 s during transfer (EE.5). Valid range 0..100 A; 0xFFFF = not available.";
+CM_ SG_ 1288 SE_ConfirmedDCVoltLimit "Threshold voltage at which the EVSE stops charging to protect the EV battery (confirmed EV limit). Valid range 0..120 V; 0xFFFF = not available.";
+CM_ BO_ 1289 "EVSE protocol number, available power and present output (Table FF.3, CAN-ID 509H). Data frame 2 of the EVSE cycle.";
+CM_ SG_ 1289 SE_ControlProtocolNum "Software version number of the control protocol the EVSE deals with. 1 = version 2.";
+CM_ SG_ 1289 SE_AvailDCPower "Rated DC output power of the EVSE, 50 W per bit. V900: 18 = 900 W. 0xFF = not available.";
+CM_ SG_ 1289 SE_DCOutputVoltage "DC output voltage measured by the EVSE. Valid range 0..250 V.";
+CM_ SG_ 1289 SE_DCOutputCurrent "DC output current measured by the EVSE. Valid range 0..150 A.";
+CM_ SG_ 1289 SE_RemainingChgTime "Remaining time before the end of charging. Valid range 0..65534 min; 0xFFFF = not available.";
+CM_ BO_ 1296 "EVSE voltage control option (Table FF.3, CAN-ID 510H). Note: flag is in bit 1 of byte 0.";
+CM_ SG_ 1296 SE_VoltageControlOption "EVSE holds the DC output voltage at the EV DC output voltage target parameter.";
+CM_ BO_ 1290 "EVSE capability, unlatch permission and fault flags (Table FF.3, CAN-ID 50AH). Data frame 3 of the EVSE cycle.";
+CM_ SG_ 1290 SE_ACChargingCapability "AC charging mode supported. V900: 0.";
+CM_ SG_ 1290 SE_DCChargingCapability "DC charging mode supported. V900: 1.";
+CM_ SG_ 1290 SE_SafeToUnlatch "Safe to unlatch the connector on the EV (output voltage below the safe level).";
+CM_ SG_ 1290 SE_ChargingMode "Active charging mode. Note: opposite coding to EV_503 EV_ReqChargingMode.";
+CM_ SG_ 1290 SE_RectifierOverload "DC charging error: rectifier overload alarm.";
+CM_ SG_ 1290 SE_DCOverCurrent "DC charging error: over-current.";
+CM_ SG_ 1290 SE_DCOverVoltage "DC charging error: over-voltage.";
+CM_ SG_ 1290 SE_DCUnderVoltage "DC charging error: under-voltage.";
+CM_ SG_ 1290 SE_OverTemperature "DC charging error: over-temperature.";
+CM_ SG_ 1290 SE_CANCommFail "DC charging error: CAN communication failure.";
+CM_ SG_ 1290 SE_ShortCircuitFail "DC charging error: short-circuit test failure on the output.";
+CM_ SG_ 1290 SE_MCBError "AC charging error: MCB error.";
+CM_ SG_ 1290 SE_ACInputOverCurrent "AC charging error: input over-current.";
+CM_ SG_ 1290 SE_ACInputOverVoltage "AC charging error: input over-voltage.";
+CM_ SG_ 1290 SE_ACInputUnderVoltage "AC charging error: input under-voltage.";
+CM_ SG_ 1290 SE_EarthFault "AC charging error: earth fault.";
+CM_ BO_ 1291 "EVSE AC output limits (Table FF.3, CAN-ID 50BH). AC charging only; never sent by the DC-only V900. The draft table lists AC output current at bytes 4-5 a second time; taken here as bytes 6-7, as in the repo DBC.";
+CM_ SG_ 1291 SE_AvailACCurrent "Maximum AC output current of the EVSE. Valid range 0..32 A; 0xFFFF = not available.";
+CM_ SG_ 1291 SE_ACVoltLimitMax "Maximum rated voltage the EVSE can operate at. Valid range 0..500 V; 0xFFFF = not available.";
+CM_ SG_ 1291 SE_ACVoltLimitMin "Minimum rated voltage the EVSE can operate at. Valid range 0..500 V; 0xFFFF = not available.";
+CM_ SG_ 1291 SE_ACOutputCurrent "AC output current of the EVSE. Valid range 0..100 A; 0xFFFF = not available.";
+CM_ BO_ 1412 "EVSE identification, low part: serial number per ISO 3297:2017, ASCII characters 1-8.";
+CM_ SG_ 1412 SE_ID_C01 "EVSE identification, character 1 (ASCII; 0x00 = unused).";
+CM_ SG_ 1412 SE_ID_C02 "EVSE identification, character 2 (ASCII; 0x00 = unused).";
+CM_ SG_ 1412 SE_ID_C03 "EVSE identification, character 3 (ASCII; 0x00 = unused).";
+CM_ SG_ 1412 SE_ID_C04 "EVSE identification, character 4 (ASCII; 0x00 = unused).";
+CM_ SG_ 1412 SE_ID_C05 "EVSE identification, character 5 (ASCII; 0x00 = unused).";
+CM_ SG_ 1412 SE_ID_C06 "EVSE identification, character 6 (ASCII; 0x00 = unused).";
+CM_ SG_ 1412 SE_ID_C07 "EVSE identification, character 7 (ASCII; 0x00 = unused).";
+CM_ SG_ 1412 SE_ID_C08 "EVSE identification, character 8 (ASCII; 0x00 = unused).";
+CM_ BO_ 1413 "EVSE identification, high part: ASCII characters 9-16.";
+CM_ SG_ 1413 SE_ID_C09 "EVSE identification, character 9 (ASCII; 0x00 = unused).";
+CM_ SG_ 1413 SE_ID_C10 "EVSE identification, character 10 (ASCII; 0x00 = unused).";
+CM_ SG_ 1413 SE_ID_C11 "EVSE identification, character 11 (ASCII; 0x00 = unused).";
+CM_ SG_ 1413 SE_ID_C12 "EVSE identification, character 12 (ASCII; 0x00 = unused).";
+CM_ SG_ 1413 SE_ID_C13 "EVSE identification, character 13 (ASCII; 0x00 = unused).";
+CM_ SG_ 1413 SE_ID_C14 "EVSE identification, character 14 (ASCII; 0x00 = unused).";
+CM_ SG_ 1413 SE_ID_C15 "EVSE identification, character 15 (ASCII; 0x00 = unused).";
+CM_ SG_ 1413 SE_ID_C16 "EVSE identification, character 16 (ASCII; 0x00 = unused).";
+CM_ BO_ 1414 "EVSE protocol identifier, part 1: ASCII characters 1-8.";
+CM_ SG_ 1414 SE_ProtID_C01 "EVSE protocol identifier, character 1 (ASCII; 0x00 = unused).";
+CM_ SG_ 1414 SE_ProtID_C02 "EVSE protocol identifier, character 2 (ASCII; 0x00 = unused).";
+CM_ SG_ 1414 SE_ProtID_C03 "EVSE protocol identifier, character 3 (ASCII; 0x00 = unused).";
+CM_ SG_ 1414 SE_ProtID_C04 "EVSE protocol identifier, character 4 (ASCII; 0x00 = unused).";
+CM_ SG_ 1414 SE_ProtID_C05 "EVSE protocol identifier, character 5 (ASCII; 0x00 = unused).";
+CM_ SG_ 1414 SE_ProtID_C06 "EVSE protocol identifier, character 6 (ASCII; 0x00 = unused).";
+CM_ SG_ 1414 SE_ProtID_C07 "EVSE protocol identifier, character 7 (ASCII; 0x00 = unused).";
+CM_ SG_ 1414 SE_ProtID_C08 "EVSE protocol identifier, character 8 (ASCII; 0x00 = unused).";
+CM_ BO_ 1415 "EVSE protocol identifier, part 2: ASCII characters 9-16.";
+CM_ SG_ 1415 SE_ProtID_C09 "EVSE protocol identifier, character 9 (ASCII; 0x00 = unused).";
+CM_ SG_ 1415 SE_ProtID_C10 "EVSE protocol identifier, character 10 (ASCII; 0x00 = unused).";
+CM_ SG_ 1415 SE_ProtID_C11 "EVSE protocol identifier, character 11 (ASCII; 0x00 = unused).";
+CM_ SG_ 1415 SE_ProtID_C12 "EVSE protocol identifier, character 12 (ASCII; 0x00 = unused).";
+CM_ SG_ 1415 SE_ProtID_C13 "EVSE protocol identifier, character 13 (ASCII; 0x00 = unused).";
+CM_ SG_ 1415 SE_ProtID_C14 "EVSE protocol identifier, character 14 (ASCII; 0x00 = unused).";
+CM_ SG_ 1415 SE_ProtID_C15 "EVSE protocol identifier, character 15 (ASCII; 0x00 = unused).";
+CM_ SG_ 1415 SE_ProtID_C16 "EVSE protocol identifier, character 16 (ASCII; 0x00 = unused).";
+BA_DEF_  "BusType" STRING ;
+BA_DEF_  "Baudrate" INT 0 1000000;
+BA_DEF_  "DBName" STRING ;
+BA_DEF_  "Manufacturer" STRING ;
+BA_DEF_ BU_  "NodeLayerModules" STRING ;
+BA_DEF_ BO_  "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ BO_  "GenMsgStartDelayTime" INT 0 65535;
+BA_DEF_ BO_  "GenMsgSendType" ENUM  "Cyclic","NotUsed","NotUsed","NotUsed","NotUsed","Cyclic","NotUsed","IfActive","NoMsgSendType","NotUsed";
+BA_DEF_ BO_  "VFrameFormat" ENUM  "StandardCAN","ExtendedCAN","reserved","J1939PG","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_ SG_  "GenSigStartValue" INT 0 2147483647;
+BA_DEF_DEF_  "BusType" "CAN";
+BA_DEF_DEF_  "Baudrate" 500000;
+BA_DEF_DEF_  "DBName" "";
+BA_DEF_DEF_  "Manufacturer" "";
+BA_DEF_DEF_  "NodeLayerModules" "";
+BA_DEF_DEF_  "GenMsgCycleTime" 0;
+BA_DEF_DEF_  "GenMsgStartDelayTime" 0;
+BA_DEF_DEF_  "GenMsgSendType" "Cyclic";
+BA_DEF_DEF_  "VFrameFormat" "StandardCAN";
+BA_DEF_DEF_  "GenSigStartValue" 0;
+BA_ "BusType" "CAN";
+BA_ "Baudrate" 500000;
+BA_ "DBName" "LECCS_IS17017_31_V2";
+BA_ "Manufacturer" "V900 programme";
+BA_ "GenMsgCycleTime" BO_ 1280 100;
+BA_ "GenMsgStartDelayTime" BO_ 1280 0;
+BA_ "GenMsgSendType" BO_ 1280 0;
+BA_ "VFrameFormat" BO_ 1280 0;
+BA_ "GenMsgCycleTime" BO_ 1281 100;
+BA_ "GenMsgStartDelayTime" BO_ 1281 8;
+BA_ "GenMsgSendType" BO_ 1281 0;
+BA_ "VFrameFormat" BO_ 1281 0;
+BA_ "GenMsgCycleTime" BO_ 1282 100;
+BA_ "GenMsgStartDelayTime" BO_ 1282 16;
+BA_ "GenMsgSendType" BO_ 1282 0;
+BA_ "VFrameFormat" BO_ 1282 0;
+BA_ "GenMsgCycleTime" BO_ 1283 100;
+BA_ "GenMsgStartDelayTime" BO_ 1283 24;
+BA_ "GenMsgSendType" BO_ 1283 0;
+BA_ "VFrameFormat" BO_ 1283 0;
+BA_ "GenMsgCycleTime" BO_ 1284 100;
+BA_ "GenMsgStartDelayTime" BO_ 1284 32;
+BA_ "GenMsgSendType" BO_ 1284 0;
+BA_ "VFrameFormat" BO_ 1284 0;
+BA_ "GenMsgCycleTime" BO_ 1285 100;
+BA_ "GenMsgStartDelayTime" BO_ 1285 32;
+BA_ "GenMsgSendType" BO_ 1285 0;
+BA_ "VFrameFormat" BO_ 1285 0;
+BA_ "GenMsgCycleTime" BO_ 1408 100;
+BA_ "GenMsgStartDelayTime" BO_ 1408 40;
+BA_ "GenMsgSendType" BO_ 1408 0;
+BA_ "VFrameFormat" BO_ 1408 0;
+BA_ "GenMsgCycleTime" BO_ 1409 100;
+BA_ "GenMsgStartDelayTime" BO_ 1409 48;
+BA_ "GenMsgSendType" BO_ 1409 0;
+BA_ "VFrameFormat" BO_ 1409 0;
+BA_ "GenMsgCycleTime" BO_ 1410 100;
+BA_ "GenMsgStartDelayTime" BO_ 1410 56;
+BA_ "GenMsgSendType" BO_ 1410 0;
+BA_ "VFrameFormat" BO_ 1410 0;
+BA_ "GenMsgCycleTime" BO_ 1411 100;
+BA_ "GenMsgStartDelayTime" BO_ 1411 64;
+BA_ "GenMsgSendType" BO_ 1411 0;
+BA_ "VFrameFormat" BO_ 1411 0;
+BA_ "GenMsgCycleTime" BO_ 1416 100;
+BA_ "GenMsgStartDelayTime" BO_ 1416 72;
+BA_ "GenMsgSendType" BO_ 1416 0;
+BA_ "VFrameFormat" BO_ 1416 0;
+BA_ "GenMsgCycleTime" BO_ 1417 100;
+BA_ "GenMsgStartDelayTime" BO_ 1417 80;
+BA_ "GenMsgSendType" BO_ 1417 0;
+BA_ "VFrameFormat" BO_ 1417 0;
+BA_ "GenMsgCycleTime" BO_ 1418 100;
+BA_ "GenMsgStartDelayTime" BO_ 1418 88;
+BA_ "GenMsgSendType" BO_ 1418 0;
+BA_ "VFrameFormat" BO_ 1418 0;
+BA_ "GenMsgCycleTime" BO_ 1288 100;
+BA_ "GenMsgStartDelayTime" BO_ 1288 4;
+BA_ "GenMsgSendType" BO_ 1288 0;
+BA_ "VFrameFormat" BO_ 1288 0;
+BA_ "GenMsgCycleTime" BO_ 1289 100;
+BA_ "GenMsgStartDelayTime" BO_ 1289 12;
+BA_ "GenMsgSendType" BO_ 1289 0;
+BA_ "VFrameFormat" BO_ 1289 0;
+BA_ "GenMsgCycleTime" BO_ 1296 100;
+BA_ "GenMsgStartDelayTime" BO_ 1296 20;
+BA_ "GenMsgSendType" BO_ 1296 0;
+BA_ "VFrameFormat" BO_ 1296 0;
+BA_ "GenMsgCycleTime" BO_ 1290 100;
+BA_ "GenMsgStartDelayTime" BO_ 1290 28;
+BA_ "GenMsgSendType" BO_ 1290 0;
+BA_ "VFrameFormat" BO_ 1290 0;
+BA_ "GenMsgCycleTime" BO_ 1291 100;
+BA_ "GenMsgStartDelayTime" BO_ 1291 36;
+BA_ "GenMsgSendType" BO_ 1291 0;
+BA_ "VFrameFormat" BO_ 1291 0;
+BA_ "GenMsgCycleTime" BO_ 1412 1000;
+BA_ "GenMsgStartDelayTime" BO_ 1412 44;
+BA_ "GenMsgSendType" BO_ 1412 0;
+BA_ "VFrameFormat" BO_ 1412 0;
+BA_ "GenMsgCycleTime" BO_ 1413 1000;
+BA_ "GenMsgStartDelayTime" BO_ 1413 52;
+BA_ "GenMsgSendType" BO_ 1413 0;
+BA_ "VFrameFormat" BO_ 1413 0;
+BA_ "GenMsgCycleTime" BO_ 1414 1000;
+BA_ "GenMsgStartDelayTime" BO_ 1414 60;
+BA_ "GenMsgSendType" BO_ 1414 0;
+BA_ "VFrameFormat" BO_ 1414 0;
+BA_ "GenMsgCycleTime" BO_ 1415 1000;
+BA_ "GenMsgStartDelayTime" BO_ 1415 68;
+BA_ "GenMsgSendType" BO_ 1415 0;
+BA_ "VFrameFormat" BO_ 1415 0;
+BA_ "GenSigStartValue" SG_ 1280 EV_DCVoltageTarget 65535;
+BA_ "GenSigStartValue" SG_ 1280 EV_DCVoltageLimit 65535;
+BA_ "GenSigStartValue" SG_ 1281 EV_ControlProtocolNum 1;
+BA_ "GenSigStartValue" SG_ 1281 EV_BatterySoC 255;
+BA_ "GenSigStartValue" SG_ 1281 EV_MaxChargingTime 65535;
+BA_ "GenSigStartValue" SG_ 1281 EV_EstChargingTime 65535;
+BA_ "GenSigStartValue" SG_ 1283 EV_ReqChargingMode 1;
+BA_ "GenSigStartValue" SG_ 1284 EV_ACVoltLimitMax 65535;
+BA_ "GenSigStartValue" SG_ 1284 EV_ACVoltLimitMin 65535;
+BA_ "GenSigStartValue" SG_ 1284 EV_OBCRatedCurrent 65535;
+BA_ "GenSigStartValue" SG_ 1284 EV_OBCRatedPower 255;
+BA_ "GenSigStartValue" SG_ 1285 EV_BMSBattVoltage 65535;
+BA_ "GenSigStartValue" SG_ 1288 SE_EVIncompatibility 1;
+BA_ "GenSigStartValue" SG_ 1288 SE_RatedDCVoltage 65535;
+BA_ "GenSigStartValue" SG_ 1288 SE_AvailDCCurrent 65535;
+BA_ "GenSigStartValue" SG_ 1288 SE_ConfirmedDCVoltLimit 65535;
+BA_ "GenSigStartValue" SG_ 1289 SE_ControlProtocolNum 1;
+BA_ "GenSigStartValue" SG_ 1289 SE_AvailDCPower 255;
+BA_ "GenSigStartValue" SG_ 1289 SE_RemainingChgTime 65535;
+BA_ "GenSigStartValue" SG_ 1291 SE_AvailACCurrent 65535;
+BA_ "GenSigStartValue" SG_ 1291 SE_ACVoltLimitMax 65535;
+BA_ "GenSigStartValue" SG_ 1291 SE_ACVoltLimitMin 65535;
+BA_ "GenSigStartValue" SG_ 1291 SE_ACOutputCurrent 65535;
+VAL_ 1280 EV_EnergyTransferSysErr 1 "Error" 0 "Error_Free" ;
+VAL_ 1280 EV_BattOvervoltage 1 "Error" 0 "Error_Free" ;
+VAL_ 1280 EV_BattUndervoltage 1 "Error" 0 "Error_Free" ;
+VAL_ 1280 EV_BattCurrentDeviationErr 1 "Error" 0 "Error_Free" ;
+VAL_ 1280 EV_HighBattTemp 1 "Error" 0 "Error_Free" ;
+VAL_ 1280 EV_BattVoltDeviationErr 1 "Error" 0 "Error_Free" ;
+VAL_ 1280 EV_ChargingEnabled 1 "Enabled" 0 "Disabled" ;
+VAL_ 1280 EV_ChargingPosition 1 "Inappropriate_Position" 0 "Appropriate_Position" ;
+VAL_ 1280 EV_ChargingStopControl 1 "After_Transition" 0 "Before_Transition" ;
+VAL_ 1280 EV_DigitalCommToggle 1 "Request_Stop_Communication" 0 "Normal_Communication" ;
+VAL_ 1280 EV_DCVoltageTarget 65535 "Not_Available" ;
+VAL_ 1280 EV_DCVoltageLimit 65535 "Not_Available" ;
+VAL_ 1281 EV_ControlProtocolNum 255 "Not_Available" 1 "Version_2" ;
+VAL_ 1281 EV_BatterySoC 255 "Not_Available" ;
+VAL_ 1281 EV_MaxChargingTime 65535 "Not_Available" ;
+VAL_ 1281 EV_EstChargingTime 65535 "Not_Available" ;
+VAL_ 1282 EV_VoltageControlOption 1 "Voltage_Control_Enabled" 0 "No_Voltage_Control" ;
+VAL_ 1283 EV_ReqChargingMode 1 "DC_Charging" 0 "AC_Charging" ;
+VAL_ 1283 EV_ConnectorLatchStatus 1 "Latched" 0 "Unlatched" ;
+VAL_ 1283 EV_ChargingError 1 "Error" 0 "Error_Free" ;
+VAL_ 1283 EV_ACVoltageError 1 "Error" 0 "Error_Free" ;
+VAL_ 1283 EV_OBCError 1 "Error" 0 "Error_Free" ;
+VAL_ 1284 EV_ACVoltLimitMax 65535 "Not_Available" ;
+VAL_ 1284 EV_ACVoltLimitMin 65535 "Not_Available" ;
+VAL_ 1284 EV_OBCRatedCurrent 65535 "Not_Available" ;
+VAL_ 1284 EV_OBCRatedPower 255 "Not_Available" ;
+VAL_ 1285 EV_BMSBattVoltage 65535 "Not_Available" ;
+VAL_ 1408 EV_ID_C01 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1408 EV_ID_C02 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1408 EV_ID_C03 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1408 EV_ID_C04 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1408 EV_ID_C05 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1408 EV_ID_C06 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1408 EV_ID_C07 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1408 EV_ID_C08 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C09 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C10 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C11 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C12 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C13 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C14 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C15 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1409 EV_ID_C16 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C01 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C02 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C03 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C04 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C05 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C06 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C07 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1410 EV_ProtID_C08 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C09 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C10 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C11 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C12 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C13 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C14 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C15 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1411 EV_ProtID_C16 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1416 EV_VIN_C01 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1416 EV_VIN_C02 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1416 EV_VIN_C03 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1417 EV_VIN_C04 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1417 EV_VIN_C05 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1417 EV_VIN_C06 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1417 EV_VIN_C07 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1417 EV_VIN_C08 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1417 EV_VIN_C09 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C10 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C11 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C12 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C13 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C14 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C15 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C16 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1418 EV_VIN_C17 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1288 SE_ChargingSysError 1 "Error" 0 "Error_Free" ;
+VAL_ 1288 SE_Malfunction 1 "Error" 0 "Error_Free" ;
+VAL_ 1288 SE_EVIncompatibility 1 "Incompatible" 0 "Compatible" ;
+VAL_ 1288 SE_WaitForAuth 1 "Wait_For_Auth" 0 "Skip_Auth" ;
+VAL_ 1288 SE_EVAuthStatus 3 "In_Progress" 2 "Success" 1 "Failed" 0 "Pending" ;
+VAL_ 1288 SE_StopControl 1 "Shutdown_Or_Stop" 0 "Operating" ;
+VAL_ 1288 SE_Status 1 "Charging" 0 "Standby" ;
+VAL_ 1288 SE_Ready 1 "Ready" 0 "Not_Ready" ;
+VAL_ 1288 SE_ChargingDisable 1 "Disabled" 0 "Enabled" ;
+VAL_ 1288 SE_DigitalCommToggle 1 "Request_Stop_Communication" 0 "Normal_Communication" ;
+VAL_ 1288 SE_ReqUnlockLatch 1 "Unlock_Handle" 0 "No_Request" ;
+VAL_ 1288 SE_RatedDCVoltage 65535 "Not_Available" ;
+VAL_ 1288 SE_AvailDCCurrent 65535 "Not_Available" ;
+VAL_ 1288 SE_ConfirmedDCVoltLimit 65535 "Not_Available" ;
+VAL_ 1289 SE_ControlProtocolNum 255 "Not_Available" 1 "Version_2" ;
+VAL_ 1289 SE_AvailDCPower 255 "Not_Available" ;
+VAL_ 1289 SE_RemainingChgTime 65535 "Not_Available" ;
+VAL_ 1296 SE_VoltageControlOption 1 "Voltage_Control_Enabled" 0 "No_Voltage_Control" ;
+VAL_ 1290 SE_ACChargingCapability 1 "Supported" 0 "Unsupported" ;
+VAL_ 1290 SE_DCChargingCapability 1 "Supported" 0 "Unsupported" ;
+VAL_ 1290 SE_SafeToUnlatch 1 "Safe_To_Unlatch" 0 "Keep_Latched" ;
+VAL_ 1290 SE_ChargingMode 1 "AC_Charging" 0 "DC_Charging" ;
+VAL_ 1290 SE_RectifierOverload 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_DCOverCurrent 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_DCOverVoltage 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_DCUnderVoltage 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_OverTemperature 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_CANCommFail 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_ShortCircuitFail 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_MCBError 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_ACInputOverCurrent 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_ACInputOverVoltage 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_ACInputUnderVoltage 1 "Error" 0 "Error_Free" ;
+VAL_ 1290 SE_EarthFault 1 "Error" 0 "Error_Free" ;
+VAL_ 1291 SE_AvailACCurrent 65535 "Not_Available" ;
+VAL_ 1291 SE_ACVoltLimitMax 65535 "Not_Available" ;
+VAL_ 1291 SE_ACVoltLimitMin 65535 "Not_Available" ;
+VAL_ 1291 SE_ACOutputCurrent 65535 "Not_Available" ;
+VAL_ 1412 SE_ID_C01 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1412 SE_ID_C02 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1412 SE_ID_C03 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1412 SE_ID_C04 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1412 SE_ID_C05 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1412 SE_ID_C06 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1412 SE_ID_C07 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1412 SE_ID_C08 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C09 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C10 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C11 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C12 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C13 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C14 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C15 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1413 SE_ID_C16 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C01 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C02 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C03 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C04 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C05 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C06 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C07 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1414 SE_ProtID_C08 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C09 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C10 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C11 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C12 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C13 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C14 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C15 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+VAL_ 1415 SE_ProtID_C16 126 "~" 125 "}" 124 "|" 123 "{" 122 "z" 121 "y" 120 "x" 119 "w" 118 "v" 117 "u" 116 "t" 115 "s" 114 "r" 113 "q" 112 "p" 111 "o" 110 "n" 109 "m" 108 "l" 107 "k" 106 "j" 105 "i" 104 "h" 103 "g" 102 "f" 101 "e" 100 "d" 99 "c" 98 "b" 97 "a" 96 "`" 95 "_" 94 "^" 93 "]" 92 "BACKSLASH" 91 "[" 90 "Z" 89 "Y" 88 "X" 87 "W" 86 "V" 85 "U" 84 "T" 83 "S" 82 "R" 81 "Q" 80 "P" 79 "O" 78 "N" 77 "M" 76 "L" 75 "K" 74 "J" 73 "I" 72 "H" 71 "G" 70 "F" 69 "E" 68 "D" 67 "C" 66 "B" 65 "A" 64 "@" 63 "?" 62 ">" 61 "=" 60 "<" 59 ";" 58 ":" 57 "9" 56 "8" 55 "7" 54 "6" 53 "5" 52 "4" 51 "3" 50 "2" 49 "1" 48 "0" 47 "/" 46 "." 45 "-" 44 "," 43 "+" 42 "*" 41 ")" 40 "(" 39 "'" 38 "&" 37 "%" 36 "$" 35 "#" 34 "QUOTE" 33 "!" 32 "SPACE" 0 "NUL" ;
+

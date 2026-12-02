@@ -1,0 +1,372 @@
+/*@!Encoding:1252*/
+/* =====================================================================================================
+   EV_Scooter_V900.can  -  CANoe simulation node "EV": light electric scooter with Type 7 (LECCS) DC inlet
+   Protocol : Draft IS 17017-31 Version 2, Annex EE / Annex FF (EV side)
+   Battery  : 0 = LFP 16S 51.2 V 50 Ah (CV 58.4 V, limit 60.0 V), 1 = NMC 20S 72 V 50 Ah (CV 84.0 V, limit 86.0 V)
+              OCV table + R0 + R1/tau polarisation; BMS requests 25 A in CC, tapers in CV, stops at 2.5 A.
+              Battery time is accelerated by EnvEV_TimeScale (default x30); CAN timing stays real.
+   V900: the scooter starts CAN on its own PP detection (no CP). Fault 4 opens the battery contactor under load without
+   a CAN stop (charger must detect the current collapse, E308); fault 5 models a standard Type 7 EV that waits for CP
+   and never starts CAN (charger E305, never energised). An open PP-R (charger fault 6) reads as 'not connected'.
+   Same logic and timings as tools/refmodel.py (class EV).
+
+   Keys (focus on Write or Trace window):  p = plug / unplug        s = rider stops charging
+                                           v = VIN paired / unknown / none (next plug-in)
+                                           e = cycle scooter fault  b = pack LFP / NMC (when unplugged)
+                                           + / - = start SoC +10 / -10 %   k = time scale 1, 10, 30, 60, 120
+   ===================================================================================================== */
+includes
+{
+}
+
+variables
+{
+  const int  TICK_MS = 4;
+  const long T_CANTO = 1000;
+  const long T_DC_BREAK = 30;      // ms: on withdrawal the DC contacts part this long after PP (PP is the first-break contact)
+  const int  P_OFF = 0;  const int P_IDLE = 1;  const int P_LATCH = 2;  const int P_WAITREADY = 3;  const int P_CONTACTOR = 4;
+  const int  P_CHARGING = 5;  const int P_STOPPING = 6;  const int P_WAITUNLATCH = 7;  const int P_DONE = 8;
+
+  msTimer tTick;
+  message EV_500_Param1      m500;
+  message EV_501_Param2      m501;
+  message EV_502_Param3      m502;
+  message EV_503_Param4      m503;
+  message EV_505_Param6      m505;
+  message EV_580_ID1         m580;
+  message EV_581_ID2         m581;
+  message EV_582_ProtocolID1 m582;
+  message EV_583_ProtocolID2 m583;
+  message EV_588_VIN1        m588;
+  message EV_589_VIN2        m589;
+  message EV_58A_VIN3        m58A;
+
+  // ---------------- battery packs (same tables as the earlier interactive simulator)
+  float lfpX[14] = {0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 1.0};
+  float lfpY[14] = {2.9, 3.18, 3.23, 3.27, 3.29, 3.30, 3.31, 3.32, 3.33, 3.34, 3.36, 3.40, 3.48, 3.65};
+  float nmcX[13] = {0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 1.0};
+  float nmcY[13] = {3.0, 3.45, 3.55, 3.62, 3.68, 3.74, 3.80, 3.87, 3.94, 4.02, 4.10, 4.15, 4.20};
+  float gOcvX[14], gOcvY[14];
+  int   gOcvN, gCells;
+  float gQ, gVCv, gVLim, gR0, gR1, gTau, gITerm, gIBms;
+
+  char gEvIdLfp[17]   = "LEVSIM16SLFP50AH";
+  char gEvIdNmc[17]   = "LEVSIM20SNMC50AH";
+  char gEvProt[17]    = "IS17017-31V2EV01";
+  char gVinPaired[18] = "MD9SMLT7DPR000001";
+  char gVinUnknown[18]= "MD9SMLT7DPR777777";
+
+  // ---------------- scooter state
+  int   gPhase, gCnt, gVinSel, gLatch, gEnabled, gStopCtl, gToggle, gContactor, gCv, gFull, gErrFlag;
+  long  gTPhase;
+  long  gTUnplug;
+  float gSoc, gVp, gReqI;
+
+  // ---------------- latest values received from the EVSE
+  long  gRx508;
+  int   gHave508, gRxIncompat, gRxWaitAuth, gRxAuth, gRxReady, gRxStatus, gRxStopCtl, gRxSysErr, gRxMalf, gRxSafe;
+}
+
+// ===================================================================================================== helpers
+long  nowMs()                 { return timeNow() / 100; }
+float fMin(float a, float b)  { if (a < b) return a; return b; }
+float fMax(float a, float b)  { if (a > b) return a; return b; }
+
+void phaseName(int p, char out[])
+{
+  if (p == P_OFF)              strncpy(out, "OFF (unplugged)", elcount(out));
+  else if (p == P_IDLE)        strncpy(out, "IDLE (handshake / auth)", elcount(out));
+  else if (p == P_LATCH)       strncpy(out, "LATCH", elcount(out));
+  else if (p == P_WAITREADY)   strncpy(out, "WAIT_READY", elcount(out));
+  else if (p == P_CONTACTOR)   strncpy(out, "CONTACTOR", elcount(out));
+  else if (p == P_CHARGING)    strncpy(out, "CHARGING", elcount(out));
+  else if (p == P_STOPPING)    strncpy(out, "STOPPING", elcount(out));
+  else if (p == P_WAITUNLATCH) strncpy(out, "WAIT_UNLATCH", elcount(out));
+  else                         strncpy(out, "DONE (unlatched)", elcount(out));
+}
+
+void evSetPhase(int p)
+{
+  char a[32], b[32];
+  phaseName(gPhase, a); phaseName(p, b);
+  write("[EV   %9.3f s] %s -> %s  (SoC %.1f %%, Ireq %.1f A)", nowMs() / 1000.0, a, b, gSoc * 100.0, gReqI);
+  gPhase = p; gTPhase = nowMs();
+}
+
+float ocvOf(float soc)
+{
+  int k;
+  if (soc <= 0) return gOcvY[0] * gCells;
+  if (soc >= 1) return gOcvY[gOcvN - 1] * gCells;
+  for (k = 1; k < gOcvN; k++)
+  {
+    if (soc <= gOcvX[k])
+      return (gOcvY[k - 1] + (gOcvY[k] - gOcvY[k - 1]) * (soc - gOcvX[k - 1]) / (gOcvX[k] - gOcvX[k - 1])) * gCells;
+  }
+  return gOcvY[gOcvN - 1] * gCells;
+}
+
+void evStart()
+{
+  int k;
+  char vin[18];
+  if (getValue(EnvEV_PackType) == 1)
+  {
+    gCells = 20; gQ = 50; gVCv = 84.0; gVLim = 86.0; gR0 = 0.05;  gR1 = 0.05;  gTau = 120; gITerm = 2.5; gIBms = 25;
+    gOcvN = 13; for (k = 0; k < 13; k++) { gOcvX[k] = nmcX[k]; gOcvY[k] = nmcY[k]; }
+    for (k = 0; k < 8; k++) { m580.byte(k) = gEvIdNmc[k]; m581.byte(k) = gEvIdNmc[8 + k]; }
+  }
+  else
+  {
+    gCells = 16; gQ = 50; gVCv = 58.4; gVLim = 60.0; gR0 = 0.035; gR1 = 0.045; gTau = 90;  gITerm = 2.5; gIBms = 25;
+    gOcvN = 14; for (k = 0; k < 14; k++) { gOcvX[k] = lfpX[k]; gOcvY[k] = lfpY[k]; }
+    for (k = 0; k < 8; k++) { m580.byte(k) = gEvIdLfp[k]; m581.byte(k) = gEvIdLfp[8 + k]; }
+  }
+  for (k = 0; k < 8; k++) { m582.byte(k) = gEvProt[k]; m583.byte(k) = gEvProt[8 + k]; }
+  gVinSel = getValue(EnvEV_VINSelect);
+  if (gVinSel == 1) strncpy(vin, gVinUnknown, elcount(vin)); else strncpy(vin, gVinPaired, elcount(vin));
+  for (k = 0; k < 8; k++) { m588.byte(k) = 0; m589.byte(k) = 0; m58A.byte(k) = 0; }
+  for (k = 0; k < 3; k++) m588.byte(k) = vin[k];
+  for (k = 0; k < 6; k++) m589.byte(k) = vin[3 + k];
+  for (k = 0; k < 8; k++) m58A.byte(k) = vin[9 + k];
+
+  gSoc = getValue(EnvEV_SoCStart) / 100.0;
+  gVp = 0; gLatch = 0; gEnabled = 0; gStopCtl = 0; gToggle = 0; gContactor = 0; gReqI = 0; gCv = 0; gFull = 0; gErrFlag = 0;
+  gHave508 = 0; gRxIncompat = 1; gRxWaitAuth = 1; gRxAuth = 0; gRxReady = 0; gRxStatus = 0; gRxStopCtl = 0;
+  gRxSysErr = 0; gRxMalf = 0; gRxSafe = 0; gCnt = 0;
+  putValue(EnvEV_UserStop, 0);
+  write("[EV] plugged: pack %d, SoC %.0f %%, VIN select %d (0 paired, 1 unknown, 2 none), time scale x%d",
+        getValue(EnvEV_PackType), gSoc * 100.0, gVinSel, getValue(EnvEV_TimeScale));
+  evSetPhase(P_IDLE);
+}
+
+long estMin(float i)
+{
+  float cur, m;
+  if (gFull) return 0;
+  if (i > 1) cur = i; else cur = fMin(20.0, 900.0 / fMax(getValue(EnvEV_BattVoltage), 30.0));
+  m = (0.97 - gSoc) * gQ / cur * 60;
+  if (gSoc < 0.995) m = m + 6;
+  return (long)fMax(0, m);
+}
+
+// ===================================================================================================== 4 ms tick
+void evTick()
+{
+  long  t;
+  float dt, i, dtb, a, o, vb, vNoCurr;
+  int   ph, evseLost, uStop;
+
+  t = nowMs(); dt = TICK_MS / 1000.0;
+  if (!getValue(EnvEV_Plugged) || getValue(EnvEVSE_Fault) == 6)      // PP-Detect: unplugged, or PP-R open reads as not connected
+  {
+    if (gPhase != P_OFF) { evSetPhase(P_OFF); gTUnplug = t; }
+    if (gContactor && t - gTUnplug < T_DC_BREAK) putValue(EnvEV_Contactor, 1);   // PP is first-break: DC pins part 30 ms later
+    else { gContactor = 0; putValue(EnvEV_Contactor, 0); putValue(EnvEV_BattVoltage, 0); }
+    return;
+  }
+  if (gPhase == P_OFF) evStart();
+
+  // ---------------- battery (time-scaled)
+  if (gContactor) i = getValue(EnvEVSE_OutI); else i = 0;
+  dtb = dt * getValue(EnvEV_TimeScale);
+  gSoc = fMin(1.0, gSoc + i * dtb / 3600.0 / gQ);
+  a = dtb / gTau; if (a > 1) a = 1;
+  gVp = gVp + (i * gR1 - gVp) * a;
+  o = ocvOf(gSoc);
+  vb = o + i * gR0 + gVp;
+  putValue(EnvEV_SoC, gSoc * 100.0);
+  putValue(EnvEV_BattVoltage, vb);
+  if (getValue(EnvEV_Fault) == 1) gErrFlag = 1; else gErrFlag = 0;
+  evseLost = 0;
+  if (gHave508 && t - gRx508 > T_CANTO) evseLost = 1;
+
+  // ---------------- charging sequence
+  ph = gPhase;
+  if (ph == P_IDLE)
+  {
+    if (gHave508 && gRxAuth != 1 && gRxIncompat == 0 && (gRxWaitAuth == 0 || gRxAuth == 2)) evSetPhase(P_LATCH);
+  }
+  else if (ph == P_LATCH)
+  {
+    if (t - gTPhase >= 300) gLatch = 1;                               // latch, then permit charging
+    if (t - gTPhase >= 400) { gEnabled = 1; evSetPhase(P_WAITREADY); }
+  }
+  else if (ph == P_WAITREADY)
+  {
+    if (gRxReady) evSetPhase(P_CONTACTOR);
+  }
+  else if (ph == P_CONTACTOR)
+  {
+    if (t - gTPhase >= 500) { gContactor = 1; gReqI = gIBms; evSetPhase(P_CHARGING); }
+  }
+  else if (ph == P_CHARGING)
+  {
+    if (getValue(EnvEV_Fault) == 4 && gContactor)                     // opens its contactor under load, no CAN stop
+    {
+      gContactor = 0;
+      write("[EV   %9.3f s] battery contactor OPENED under load (fault 4, no CAN stop)", t / 1000.0);
+    }
+    if ((t - gTPhase) % 100 < TICK_MS)                                // BMS control loop every 100 ms
+    {
+      vNoCurr = o + gVp;
+      if (!gCv && vb >= gVCv - 0.05) { gCv = 1; write("[EV   %9.3f s] CV phase at %.1f V, SoC %.1f %%", t / 1000.0, vb, gSoc * 100.0); }
+      if (gCv)
+      {
+        gReqI = fMax(0, fMin(gIBms, (gVCv - vNoCurr) / gR0));
+        if (gReqI < gITerm && i < gITerm + 0.5) gFull = 1;
+      }
+    }
+    uStop = getValue(EnvEV_UserStop);
+    if (gFull || uStop || gErrFlag || evseLost || gRxStopCtl || gRxSysErr || gRxMalf)
+    {
+      if (gFull || uStop) gStopCtl = 1;
+      if (uStop) putValue(EnvEV_UserStop, 0);
+      gReqI = 0;
+      evSetPhase(P_STOPPING);
+    }
+  }
+  else if (ph == P_STOPPING)
+  {
+    if ((i < 0.5 && !gRxStatus) || evseLost) { gContactor = 0; gStopCtl = 0; gEnabled = 0; evSetPhase(P_WAITUNLATCH); }
+  }
+  else if (ph == P_WAITUNLATCH)
+  {
+    if (gRxSafe || (evseLost && t - gTPhase > 2000))
+    {
+      if (gLatch && t - gTPhase >= 300) { gLatch = 0; gToggle = 1; evSetPhase(P_DONE); }
+    }
+  }
+  if ((gPhase == P_IDLE || gPhase == P_LATCH || gPhase == P_WAITREADY) && (gRxSysErr || gRxMalf))
+  {
+    gEnabled = 0;
+    if (gLatch && gRxSafe) gLatch = 0;
+  }
+  putValue(EnvEV_Contactor, gContactor);
+  evTransmit(vb, i);
+}
+
+// ===================================================================================================== transmit (slot counter 0..249 = 1 s)
+void evTransmit(float vb, float i)
+{
+  int c, k, soc;
+  c = gCnt; gCnt = (gCnt + 1) % 250;
+  if (getValue(EnvEV_Fault) == 2 || getValue(EnvEV_Fault) == 5) return;   // CAN silent, or standard EV waiting for CP
+  k = c % 25;
+  if (k == 0)
+  {
+    m500.EV_EnergyTransferSysErr = 0;   m500.EV_BattOvervoltage = 0;      m500.EV_BattUndervoltage = 0;
+    m500.EV_BattCurrentDeviationErr = 0; m500.EV_HighBattTemp = gErrFlag; m500.EV_BattVoltDeviationErr = 0;
+    m500.EV_ChargingEnabled = gEnabled;  m500.EV_ChargingPosition = 0;    m500.EV_ChargingStopControl = gStopCtl;
+    m500.EV_DigitalCommToggle = gToggle;
+    m500.EV_ReqDCCurrent.phys = gReqI;
+    m500.EV_DCVoltageTarget.phys = gVCv;
+    m500.EV_DCVoltageLimit.phys = gVLim;
+    output(m500);
+  }
+  else if (k == 2)
+  {
+    if (getValue(EnvEV_Fault) == 3) m501.EV_ControlProtocolNum = 2; else m501.EV_ControlProtocolNum = 1;
+    soc = (int)(gSoc * 100.0); if (soc > 100) soc = 100;
+    m501.EV_BatterySoC.raw = soc;
+    m501.EV_MaxChargingTime.raw = 600;
+    m501.EV_EstChargingTime.raw = estMin(i);
+    output(m501);
+  }
+  else if (k == 4)
+  {
+    m502.EV_VoltageControlOption = 0;
+    output(m502);
+  }
+  else if (k == 6)
+  {
+    m503.EV_ReqChargingMode = 1;  m503.EV_ConnectorLatchStatus = gLatch;  m503.EV_ChargingError = 0;
+    m503.EV_ACVoltageError = 0;   m503.EV_OBCError = 0;
+    output(m503);
+  }
+  else if (k == 8)
+  {
+    m505.EV_BMSBattVoltage.phys = vb;
+    m505.EV_BMSChargingCurrent.phys = i;
+    output(m505);
+  }
+  else if (k == 10) output(m580);
+  else if (k == 12) output(m581);
+  else if (k == 14) output(m582);
+  else if (k == 16) output(m583);
+  else if ((k == 18 || k == 20 || k == 22) && gVinSel != 2 && gRxAuth != 2)    // VIN until authenticated
+  {
+    if (k == 18) output(m588);
+    else if (k == 20) output(m589);
+    else output(m58A);
+  }
+}
+
+// ===================================================================================================== receive (from the EVSE)
+on message EVSE_508_Param1
+{
+  if (gPhase == P_OFF) return;
+  gRx508 = nowMs(); gHave508 = 1;
+  gRxIncompat = this.SE_EVIncompatibility;
+  gRxWaitAuth = this.SE_WaitForAuth;
+  gRxAuth     = this.SE_EVAuthStatus;
+  gRxReady    = this.SE_Ready;
+  gRxStatus   = this.SE_Status;
+  gRxStopCtl  = this.SE_StopControl;
+  gRxSysErr   = this.SE_ChargingSysError;
+  gRxMalf     = this.SE_Malfunction;
+}
+
+on message EVSE_50A_Param4
+{
+  if (gPhase == P_OFF) return;
+  gRxSafe = this.SE_SafeToUnlatch;
+}
+
+// ===================================================================================================== start, timer, keys
+on start
+{
+  gPhase = P_OFF;
+  putValue(EnvEV_BattVoltage, 0);
+  setTimer(tTick, TICK_MS);
+  write("[EV] scooter model started. Press p to plug in, h for all keys.");
+}
+
+on timer tTick
+{
+  setTimer(tTick, TICK_MS);
+  evTick();
+}
+
+on key 'p'
+{
+  if (getValue(EnvEV_Plugged) == 1) { putValue(EnvEV_Plugged, 0); write("[EV] connector UNPLUGGED"); }
+  else                              { putValue(EnvEV_Plugged, 1); write("[EV] connector PLUGGED"); }
+}
+on key 's' { putValue(EnvEV_UserStop, 1); write("[EV] rider stops charging"); }
+on key 'v'
+{
+  putValue(EnvEV_VINSelect, (getValue(EnvEV_VINSelect) + 1) % 3);
+  write("[EV] VIN select = %d (0 paired, 1 unknown, 2 none) - applies at next plug-in", getValue(EnvEV_VINSelect));
+}
+on key 'e'
+{
+  putValue(EnvEV_Fault, (getValue(EnvEV_Fault) + 1) % 6);
+  write("[EV] scooter fault = %d (0 none, 1 high battery temp, 2 CAN silent, 3 wrong protocol, 4 contactor opens under load, 5 standard EV needs CP)", getValue(EnvEV_Fault));
+}
+on key 'b'
+{
+  if (getValue(EnvEV_Plugged) == 1) { write("[EV] unplug first to change the pack"); return; }
+  putValue(EnvEV_PackType, (getValue(EnvEV_PackType) + 1) % 2);
+  write("[EV] pack = %d (0 LFP 51.2 V, 1 NMC 72 V)", getValue(EnvEV_PackType));
+}
+on key '+' { if (getValue(EnvEV_SoCStart) <= 90) putValue(EnvEV_SoCStart, getValue(EnvEV_SoCStart) + 10); write("[EV] start SoC %d %%", getValue(EnvEV_SoCStart)); }
+on key '-' { if (getValue(EnvEV_SoCStart) >= 10) putValue(EnvEV_SoCStart, getValue(EnvEV_SoCStart) - 10); write("[EV] start SoC %d %%", getValue(EnvEV_SoCStart)); }
+on key 'k'
+{
+  long s;
+  s = getValue(EnvEV_TimeScale);
+  if (s < 10) s = 10; else if (s < 30) s = 30; else if (s < 60) s = 60; else if (s < 120) s = 120; else s = 1;
+  putValue(EnvEV_TimeScale, s);
+  write("[EV] battery time scale x%d", s);
+}
