@@ -1,0 +1,185 @@
+# -*- coding: utf-8 -*-
+"""V900 signal timing diagram per state (A ... E1), in the style of the team's sheet, including a key-ON pause / resume.
+One drawing model -> PNG (matplotlib) + editable draw.io. Usage: timing_v900.py OUTDIR"""
+import os, sys
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+from xml.sax.saxutils import escape
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "."
+def attr(s): return escape(s, {'"': "&quot;"})
+
+# ------------------------------------------------------------------ columns (states) and phases
+COLS = ["A", "B1", "B2", "B2\nauth", "B3", "B4", "D1", "D2", "D3", "D4\n(key ON)", "PAUSE", "D1", "D2", "D3", "D4", "E1", "A"]
+PHASES = [(0, 1, "Standby", "#F2F2F2"), (1, 8, "Initialization", "#DCE6F2"), (8, 9, "Energy\ntransfer", "#E2EFDA"),
+          (9, 13, "Key-ON pause and resume (no re-auth)", "#FFF2CC"), (13, 14, "Energy\ntransfer", "#E2EFDA"),
+          (14, 16, "De-initialization", "#FCE4D6"), (16, 17, "Standby", "#F2F2F2")]
+NC = len(COLS)
+
+# ------------------------------------------------------------------ signals: (label, source, kind, data)
+# kind "d": digital, data = list of (x0, x1, text) high segments; "m": multi-level, data = list of (x0, x1, level 0..2, text)
+# kind "na": not fitted; "a": analogue, data = list of (x, value 0..1); NOTX = EVSE silent before this x
+NOTX = 1.3
+SIG = [
+    ("Control Pilot (CP)", "contact 6", "na", "Not fitted in V900 (deviation D-01). Detection is by CAN only."),
+    ("Proximity Pilot (PP)", "scooter PP-Detect only", "d", [(1.0, 15.55, "Plugged: scooter sees PP-R 150 Ω (charger has no PP sense)")]),
+    ("Scooter key", "user", "d", [(9.0, 11.0, "Key ON")]),
+    ("EV CAN messages", "500H-505H, 580H-58AH", "d", [(1.05, 15.55, "CAN on (EV heartbeat, 100 ms) - scooter starts first; kept on during key ON (TBC)")]),
+    ("EVSE CAN messages", "508H-50AH, 584H-587H", "d", [(NOTX, 16.6, "CAN on (EVSE heartbeat) - starts on the first EV frame; stops 1.2 s after the last EV frame")]),
+    ("Charging session", "charger / IoT", "d", [(NOTX, 15.9, "Session active (VIN, kWh kept through the pause)")]),
+    ("EV charging mode", "503H B0 b0", "d", [(2.0, 15.55, "Requested mode = 1 (DC)")]),
+    ("EVSE incompatible", "508H B0 b2", "d", [(NOTX, 2.6, "1")]),
+    ("EV authentication", "508H B0 b4-6", "m", [(NOTX, 3.0, 0, "0 pending"), (3.0, 3.85, 1, "3 in progress"), (3.85, 15.9, 2, "2 success (kept through the pause)")]),
+    ("Connector latch", "503H B0 b1 (scooter drives it)", "d", [(4.35, 15.3, "1 (latched) - stays latched in the pause")]),
+    ("EV charging enabled", "500H B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.0, 14.25, "1 (enabled)")]),
+    ("EV stop", "500H B1 b3", "d", [(9.0, 11.0, "1 (key ON)"), (14.0, 14.9, "1 (full)")]),
+    ("EVSE charging disabled", "508H B1 b5", "d", [(NOTX, 6.0, "1"), (15.0, 16.6, "1")]),
+    ("EVSE ready", "508H B1 b3", "d", [(7.0, 9.1, "1 (ready)"), (12.0, 14.1, "1 (ready)")]),
+    ("EVSE status", "508H B1 b1", "d", [(8.0, 9.0, "1 (charging)"), (13.0, 14.0, "1 (charging)")]),
+    ("EVSE stop control", "508H B1 b0", "d", [(9.0, 9.9, "1"), (14.0, 14.9, "1")]),
+    ("Safe to unlatch", "50AH B0 b2", "d", [(NOTX, 6.0, "1"), (9.9, 11.0, "1 (I < 1 A, V <= 60 V)"), (15.0, 16.6, "1")]),
+    ("EVSE unlock request", "508H B1 b7", "d", [(15.0, 15.5, "1")]),
+    ("EV battery contactor", "scooter", "d", [(7.15, 9.75, "closed"), (12.15, 14.75, "closed")]),
+    ("Output relays K1 / K2", "charger", "d", [(7.5, 9.7, "closed"), (12.5, 14.7, "closed")]),
+    ("Output current", "509H (≤ 750 W, ≤ 20 A)", "a", [(0, 0), (8.0, 0), (8.3, 1.0), (9.0, 1.0), (9.45, 0), (13.0, 0), (13.25, 0.75), (13.45, 0.75),
+                                                       (14.0, 0.2), (14.3, 0), (17, 0)]),
+]
+NOTES = ["Not to scale: each column is one state; edges inside a column show the order of events.",
+         "Key ON: the scooter sets stop = 1 and drops enabled; the charger ramps down (>= 100 A/s), opens K1 / K2 below 1 A and pauses. "
+         "Key OFF: enabled = 1, stop = 0; the charger re-runs D1 and D2, then charges again. No re-authentication.",
+         "If the scooter stops CAN during key ON: the charger goes to A after 1.2 s but keeps the session; the same VIN back within the resume window "
+         "(TBC, e.g. 15 min) skips authentication.",
+         "Grey band on EVSE rows = charger silent (no CP, no PP sense). Error states E2 / E3 are not shown (see the charging flow).",
+         "Check: your sheet shows 'charging mode = 0 (DC)'; the V2 DBC used here has 503H B0 b0 = 1 for DC."]
+
+# ------------------------------------------------------------------ geometry (inches)
+LW, SW = 2.15, 1.75             # label column, source column
+CW = 1.05                       # state column width
+RH = 0.52                       # row height
+HDR1, HDR2 = 0.45, 0.42         # phase row, state row
+X0 = LW + SW
+W = X0 + NC * CW + 0.2
+NR = len(SIG)
+TOPPAD, TITLE = 0.25, 0.75
+H = TOPPAD + TITLE + HDR1 + HDR2 + NR * RH + 0.25 + len(NOTES) * 0.24 + 0.3
+EVSE_ROWS = {"EVSE CAN messages", "Charging session", "EVSE incompatible", "EV authentication", "EVSE charging disabled", "EVSE ready",
+             "EVSE status", "EVSE stop control", "Safe to unlatch", "EVSE unlock request"}
+
+ops = []  # drawing model
+def rect(x, y, w, h, fc="none", ec="#7F7F7F", lw=0.8, ls="-"): ops.append(("rect", x, y, w, h, fc, ec, lw, ls))
+def line(pts, c="#1F3864", lw=1.6, ls="-"): ops.append(("line", pts, c, lw, ls))
+def text(x, y, s, fs=8, c="#262626", ha="left", va="center", bold=False, italic=False): ops.append(("text", x, y, s, fs, c, ha, va, bold, italic))
+def cx(xc): return X0 + xc * CW
+
+ytop = H - TOPPAD
+text(0.15, ytop - 0.18, "V900 signal timing per state - 750 W, CAN-only detection, key-ON pause and resume", 17, "#1F3864", bold=True)
+text(0.15, ytop - 0.52, "Draft IS 17017-31 V2 Annex EE / FF states and frames · V900 Rev B hardware (no CP, no PP sense) · companion to V900_Charging_Flow", 9.5, "#595959")
+y = ytop - TITLE
+# header
+rect(0, y - HDR1 - HDR2, LW + SW, HDR1 + HDR2, "#D9D9D9", "#595959", 1.0)
+text(0.12, y - (HDR1 + HDR2) / 2, "Signal / parameter", 10.5, bold=True)
+text(LW + 0.08, y - (HDR1 + HDR2) / 2, "CAN frame / source", 10.5, bold=True)
+for a, b, s, c in PHASES:
+    rect(cx(a), y - HDR1, (b - a) * CW, HDR1, c, "#595959", 1.0)
+    text(cx((a + b) / 2), y - HDR1 / 2, s, 9, ha="center", bold=True)
+for i, s in enumerate(COLS):
+    rect(cx(i), y - HDR1 - HDR2, CW, HDR2, "#F2F2F2", "#595959", 0.8)
+    text(cx(i + 0.5), y - HDR1 - HDR2 / 2, s, 8.5, ha="center", bold=True, c="#C00000" if s in ("PAUSE", "D4\n(key ON)") else "#262626")
+y -= HDR1 + HDR2
+ybody_top = y
+# rows
+for r, (lab, src, kind, data) in enumerate(SIG):
+    y0 = y - RH
+    fc = "#FFFFFF" if r % 2 == 0 else "#FAFAFA"
+    rect(0, y0, LW, RH, "#EEF2F8", "#595959", 0.8); rect(LW, y0, SW, RH, "#F7F7F7", "#595959", 0.8)
+    rect(X0, y0, NC * CW, RH, fc, "#595959", 0.8)
+    text(0.1, y0 + RH / 2, lab, 9.5, bold=True); text(LW + 0.08, y0 + RH / 2, src, 7.8, "#404040")
+    lo, hi = y0 + 0.1, y0 + RH - 0.13
+    if lab in EVSE_ROWS:
+        rect(cx(0), y0 + 0.02, NOTX * CW, RH - 0.04, "#E7E6E6", "none", 0)
+    if kind == "na":
+        rect(X0 + 0.02, y0 + 0.06, NC * CW - 0.04, RH - 0.12, "#EDEDED", "#BFBFBF", 0.6, "--")
+        text(cx(NC / 2), y0 + RH / 2, data, 8.5, "#7F7F7F", ha="center", italic=True)
+    elif kind == "d":
+        pts = [(cx(0 if lab not in EVSE_ROWS else NOTX), lo)]
+        for a, b, s in data:
+            pts += [(cx(a), lo), (cx(a), hi), (cx(b), hi), (cx(b), lo)]
+        pts.append((cx(NC), lo))
+        line(pts)
+        for a, b, s in data:
+            text(cx(a) + 0.05, hi - 0.1, s, 7.3, "#1F3864")
+    elif kind == "m":
+        lv = [lo, (lo + hi) / 2, hi]
+        pts = []
+        for a, b, l, s in data:
+            pts += [(cx(a), lv[l]), (cx(b), lv[l])]
+        pts += [(cx(data[-1][1]), lo), (cx(NC), lo)]
+        line(pts)
+        for a, b, l, s in data:
+            if l == 2: text(cx(a) + 0.05, lv[l] - 0.1, s, 7.3, "#1F3864")
+            else: text(cx(a) + 0.05, lv[l] + 0.07, s, 7.3, "#1F3864", va="bottom")
+    elif kind == "a":
+        line([(cx(x), lo + v * (hi - lo)) for x, v in data], "#C00000", 1.8)
+        text(cx(9.5) + 0.05, (lo + hi) / 2, "14.6 A @ 51.2 V (CC)", 7.2, "#C00000")
+        text(cx(14.3) + 0.05, (lo + hi) / 2, "CV taper, then end of charge", 7.2, "#C00000")
+    y = y0
+ybody_bot = y
+# state grid lines (dashed) over the body
+for i in range(1, NC):
+    line([(cx(i), ybody_top), (cx(i), ybody_bot)], "#9E9E9E", 0.6, "--")
+# notes
+yn = ybody_bot - 0.3
+text(0.12, yn, "Notes", 9.5, bold=True)
+for k, s in enumerate(NOTES):
+    text(0.12, yn - 0.24 * (k + 1), f"{k + 1}. {s}", 8.2, "#404040")
+
+# ------------------------------------------------------------------ render PNG
+plt.rcParams["font.family"] = "Liberation Sans"
+fig = plt.figure(figsize=(W, H)); ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, W); ax.set_ylim(0, H); ax.axis("off")
+for o in ops:
+    if o[0] == "rect":
+        _, x, y_, w, h, fc, ec, lw, ls = o
+        ax.add_patch(Rectangle((x, y_), w, h, fc=fc, ec=ec, lw=lw, ls="--" if ls == "--" else "-", zorder=1))
+    elif o[0] == "line":
+        _, pts, c, lw, ls = o
+        xs, ys = zip(*pts); ax.plot(xs, ys, color=c, lw=lw, ls=(0, (4, 3)) if ls == "--" else "-", zorder=3, solid_joinstyle="miter")
+    else:
+        _, x, y_, s, fs, c, ha, va, b, it = o
+        ax.text(x, y_, s, fontsize=fs, color=c, ha=ha, va=va, weight="bold" if b else "normal", style="italic" if it else "normal", zorder=4, linespacing=1.15)
+fig.savefig(os.path.join(OUT, "V900_Signal_Timing.png"), dpi=130, facecolor="white")
+
+# ------------------------------------------------------------------ draw.io export (1 in = 96 px)
+S = 96
+def X(v): return round(v * S)
+def Y(v): return round((H - v) * S)
+cells = []; k = 0
+for o in ops:
+    k += 1
+    if o[0] == "rect":
+        _, x, y_, w, h, fc, ec, lw, ls = o
+        st = f"rounded=0;html=1;fillColor={'none' if fc == 'none' else fc};strokeColor={'none' if ec == 'none' else ec};strokeWidth={lw};" + ("dashed=1;" if ls == "--" else "")
+        cells.append(f'<mxCell id="c{k}" value="" style="{st}" vertex="1" parent="1"><mxGeometry x="{X(x)}" y="{Y(y_ + h)}" width="{X(w)}" height="{round(h * S)}" as="geometry"/></mxCell>')
+    elif o[0] == "line":
+        _, pts, c, lw, ls = o
+        p0, p1 = pts[0], pts[-1]
+        mid = "".join(f'<mxPoint x="{X(px)}" y="{Y(py)}"/>' for px, py in pts[1:-1])
+        st = f"endArrow=none;html=1;rounded=0;strokeColor={c};strokeWidth={lw};" + ("dashed=1;" if ls == "--" else "")
+        cells.append(f'<mxCell id="c{k}" value="" style="{st}" edge="1" parent="1"><mxGeometry relative="1" as="geometry">'
+                     f'<mxPoint x="{X(p0[0])}" y="{Y(p0[1])}" as="sourcePoint"/><mxPoint x="{X(p1[0])}" y="{Y(p1[1])}" as="targetPoint"/>'
+                     + (f'<Array as="points">{mid}</Array>' if mid else "") + '</mxGeometry></mxCell>')
+    else:
+        _, x, y_, s, fs, c, ha, va, b, it = o
+        lines = s.split("\n"); w = max(len(l) for l in lines) * fs * 0.62 / 72 + 0.1; h = len(lines) * fs * 1.35 / 72
+        xl = x - w / 2 if ha == "center" else x
+        yt = y_ + h / 2 if va == "center" else (y_ + h if va == "bottom" else y_)
+        fsx = round(fs * S / 72)
+        st = (f"text;html=1;whiteSpace=nowrap;align={ha};verticalAlign=middle;fontSize={fsx};fontColor={c};fontFamily=Helvetica;spacing=0;"
+              + ("fontStyle=1;" if b else ("fontStyle=2;" if it else "")))
+        cells.append(f'<mxCell id="c{k}" value="{attr(escape(s).replace(chr(10), "<br>"))}" style="{st}" vertex="1" parent="1">'
+                     f'<mxGeometry x="{X(xl)}" y="{Y(yt)}" width="{X(w)}" height="{round(h * S)}" as="geometry"/></mxCell>')
+doc = ('<mxfile host="app.diagrams.net"><diagram name="V900 signal timing" id="v900timing"><mxGraphModel grid="1" gridSize="10" page="0"><root>'
+       '<mxCell id="0"/><mxCell id="1" parent="0"/>' + "".join(cells) + '</root></mxGraphModel></diagram></mxfile>')
+open(os.path.join(OUT, "V900_Signal_Timing.drawio"), "w", encoding="utf-8").write(doc)
+print("ok", len(SIG), "signals,", len(cells), "draw.io cells")

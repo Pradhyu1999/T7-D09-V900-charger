@@ -1,0 +1,112 @@
+digraph BD {
+  graph [fontname="Liberation Sans", fontsize=11, rankdir=TB, newrank=true, compound=true, splines=spline,
+         nodesep=0.35, ranksep=0.9, pad=0.4, bgcolor="white", labelloc=t, labeljust=l,
+         label=<<font point-size="20" color="#1F3864"><b>Fig. 13-V900 - DFMEA boundary diagram</b></font><br align="left"/><font point-size="11" color="#595959">V900 900 W DC-only charger · CAN-only detection (no CP, no PP sense) · SE-FMEA-V900-001 Rev B, Structure sheet (SS-INP … SS-FW) · SE-SOR-V900-001 Rev B · Fig. 13-V900 Rev A</font><br align="left"/> >];
+  node  [fontname="Liberation Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#EEF2F8", color="#1F3864", penwidth=1.3, margin="0.14,0.07"];
+  edge  [fontname="Liberation Sans", fontsize=8, arrowsize=0.65, penwidth=1.3];
+
+  // ---------------------------------------------------------------- outside the boundary
+  MAINS [label=<<b>Mains supply</b><br/><font point-size="8">230 V AC (176–276 V), 50 Hz · 6 A socket<br/>PE from building wiring</font>>, fillcolor="#F2F2F2", color="#595959"];
+  WALL  [label=<<b>Wall / mounting surface</b>>, fillcolor="#F2F2F2", color="#595959"];
+  ENV   [label=<<b>Environment</b><br/><font point-size="8">ambient −10…+50 °C · sun / UV · rain, dust (IP)<br/>EMC: surges, ESD, radiated fields</font>>, fillcolor="#F2F2F2", color="#595959"];
+  USER  [label=<<b>Rider / owner</b>>, shape=box, style="rounded,filled", fillcolor="#EDE7F6", color="#7030A0"];
+  PHONE [label=<<b>Owner's phone app</b><br/><font point-size="8">BLE · pairing, approve VIN, schedule</font>>, fillcolor="#F2F2F2", color="#595959"];
+  FLEET [label=<<b>Fleet back-end</b><br/><font point-size="8">Wi-Fi / OCPP (option) · OTA images</font>>, fillcolor="#F2F2F2", color="#595959"];
+
+  subgraph cluster_EV {
+    label=<<b>Scooter (outside boundary - interface agreement IR-01, TBC-25)</b>>; fontsize=10; style="rounded,filled"; fillcolor="#F4F9F1"; color="#548235"; fontcolor="#375623"; margin=12;
+    INLET [label=<<b>Type 7 inlet</b><br/><font point-size="8">DC+ / DC− / PE / PP / CAN_H / CAN_L<br/>CP contact unused</font>>, fillcolor="white", color="#548235"];
+    PPD   [label=<<b>PP-Detect</b><br/><font point-size="8">5 V via 1 kΩ → PP-R · starts CAN<br/>loss → contactor open ≤ 20 ms</font>>, fillcolor="white", color="#548235"];
+    BMS   [label=<<b>BMS / VCU</b><br/><font point-size="8">500H–505H, 580H–58AH · drives latch</font>>, fillcolor="white", color="#548235"];
+    CONT  [label=<<b>Battery contactor + pack</b><br/><font point-size="8">36–96 V nominal</font>>, fillcolor="white", color="#548235"];
+  }
+
+  // ---------------------------------------------------------------- inside the boundary
+  subgraph cluster_SYS {
+    label=<<b>V900 EVSE - DFMEA system boundary</b>  <font point-size="9">(mains plug → vehicle connector; BLE / Wi-Fi link; status ring and button; wall bracket)</font>>;
+    fontsize=12; style="rounded,dashed"; color="#C00000"; penwidth=2.2; fontcolor="#C00000"; margin=18;
+
+    subgraph cluster_UNIT {
+      label=<<b>Charger unit</b>  <font point-size="9">SS-MEC fanless finned housing, seals and vent</font>>; fontsize=10; style="rounded,filled"; fillcolor="#F7F9FC"; color="#1F3864"; fontcolor="#1F3864"; margin=12;
+      INP  [label=<<b>SS-INP</b> Input &amp; EMI<br/><font point-size="8">cord + plug · fuse 6.3 A T · MOV · EMI filter<br/>inrush limiter · supply sensing</font>>];
+      PFC  [label=<<b>SS-PFC</b> Boost PFC<br/><font point-size="8">PF ≥ 0.98 · bulk capacitor · bleeder</font>>];
+      DCDC [label=<<b>SS-DCDC</b> Isolated DC-DC module<br/><font point-size="8">30–120 V · ≤ 20 A · ≤ 900 W · CC / CV<br/>V / I measured in module (TBC-28)</font>>];
+      DCO  [label=<<b>SS-DCO</b> DC output stage<br/><font point-size="8">K1 / K2 2-pole relay · DC fuse 25 A<br/>reverse block · discharge · R_iso test · R3</font>>];
+      CTL  [label=<<b>SS-CTL</b> Charge controller<br/><font point-size="8">Annex EE state machine · CAN transceiver<br/>detection = first EV frame · current-collapse<br/>detector · safety path · HW watchdog · NVM log</font>>, fillcolor="#DCE6F2", penwidth=2];
+      FW   [label=<<b>SS-FW</b> Firmware<br/><font point-size="8">protocol · compatibility · derating<br/>scheduling · OTA (secure boot)</font>>, fillcolor="#DCE6F2"];
+      AUX  [label=<<b>SS-AUX</b> Auxiliary flyback<br/><font point-size="8">12 V / 3.3 V rails</font>>];
+      CON  [label=<<b>SS-CON</b> Connectivity<br/><font point-size="8">BLE module · Wi-Fi / OCPP</font>>];
+      HMI  [label=<<b>SS-HMI</b> User interface<br/><font point-size="8">status ring · button</font>>];
+      MEC  [label=<<b>SS-MEC</b> Enclosure &amp; thermal<br/><font point-size="8">heat sink path · IP seals · wall bracket<br/>holster &amp; cable wrap</font>>, fillcolor="#E7E6E6", color="#595959"];
+    }
+    subgraph cluster_CBL {
+      label=<<b>SS-CBL</b> Connector-cable assembly>; fontsize=10; style="rounded,filled"; fillcolor="#FFF8E5"; color="#BF9000"; fontcolor="#7F6000"; margin=12;
+      CABLE [label=<<b>Cable</b><br/><font point-size="8">DC+ / DC− / PE / CAN pair</font>>, fillcolor="white", color="#BF9000"];
+      PLUG  [label=<<b>Type 7 connector</b><br/><font point-size="8">DC contacts · connector NTC<br/>PP-R 150 Ω (PP–PE) · latch</font>>, fillcolor="white", color="#BF9000"];
+    }
+  }
+
+  NOTV [shape=note, style=filled, fillcolor="#FFFFFF", color="#7F7F7F", fontsize=8.5, label=<<b>Not in V900 hardware (Rev B)</b> - kept visible because DFMEA failure causes depend on them:<br align="left"/>• Control pilot CP (deviation D-01) · • PP sense in the charger (PP-R reaches the scooter only)<br align="left"/>• Latch sense (latch state comes from 503H B0 b1) · • Supply PE check (open item TBC-29)<br align="left"/>• Separate output V / I sensing (assumed in the DC-DC module, TBC-28)<br align="left"/>>];
+  LEG [shape=plaintext, style="", label=<
+    <table border="0" cellborder="0" cellspacing="2" cellpadding="2">
+      <tr><td colspan="2" align="left"><b>Interface types</b></td></tr>
+      <tr><td><font color="#C00000"><b>━━━</b></font></td><td align="left">Energy (electrical power)</td></tr>
+      <tr><td><font color="#2E75B6"><b>╍╍╍</b></font></td><td align="left">Data / signal (CAN, BLE, Wi-Fi, analogue)</td></tr>
+      <tr><td><font color="#404040"><b>━━━</b></font></td><td align="left">Physical (mechanical fit, latch, mounting)</td></tr>
+      <tr><td><font color="#BF9000"><b>┅┅┅</b></font></td><td align="left">Material / thermal (heat, water, dust)</td></tr>
+      <tr><td><font color="#7030A0"><b>┄┄┄</b></font></td><td align="left">Human interaction</td></tr>
+      <tr><td><font color="#C00000"><b>- - -</b></font></td><td align="left">DFMEA boundary</td></tr>
+    </table>>];
+
+  // ---------------------------------------------------------------- energy
+  edge [color="#C00000", fontcolor="#C00000", style=solid];
+  MAINS -> INP [label=" E1 230 V AC + PE", dir=both, arrowtail=none];
+  INP -> PFC  [label=" AC"];
+  INP -> AUX  [label=" AC"];
+  PFC -> DCDC [label=" ~400 V DC bus"];
+  DCDC -> DCO [label=" 30–120 V, ≤ 20 A"];
+  DCO -> CABLE [label=" E2 DC+ / DC−"];
+  CABLE -> PLUG;
+  PLUG -> INLET [label=" E3 DC+ / DC− / PE", penwidth=2];
+  INLET -> CONT [label=" charge current"];
+  AUX -> CTL [label=" 12 / 3.3 V"];
+  AUX -> CON; AUX -> HMI;
+
+  // ---------------------------------------------------------------- data / signal
+  edge [color="#2E75B6", fontcolor="#2E75B6", style=dashed];
+  CTL -> DCDC [label=" set-point · V / I report (TBC-28)", dir=both];
+  CTL -> DCO  [label=" relay drive (safety path)\n discharge · R_iso / R3 test"];
+  CTL -> CABLE [label=" CAN_H / CAN_L · connector NTC", dir=both];
+  PLUG -> INLET [label=" D1 CAN 500 kbit/s\n 508H–50AH ⇄ 500H–505H", dir=both];
+  PLUG -> PPD [label=" D2 PP-R 150 Ω (to scooter only)"];
+  PPD -> BMS [label=" PP detected"];
+  BMS -> CONT [label=" open ≤ 20 ms on PP loss"];
+  INLET -> BMS [label=" CAN"];
+  INP -> CTL [label=" supply sensing"];
+  FW -> CTL [label=" runs on", dir=none];
+  CTL -> CON [label=" UART", dir=both];
+  CON -> PHONE [label=" D3 BLE", dir=both];
+  CON -> FLEET [label=" D4 Wi-Fi / OCPP", dir=both];
+  CTL -> HMI [label=" ring · button", dir=both];
+
+  // ---------------------------------------------------------------- physical
+  edge [color="#404040", fontcolor="#404040", style=solid, penwidth=1.1];
+  PLUG -> INLET [label=" P1 mating + latch\n (driven by scooter,\n 503H B0 b1)", dir=both];
+  MEC -> WALL [label=" P2 bracket, screws"];
+
+  // ---------------------------------------------------------------- material / thermal
+  edge [color="#BF9000", fontcolor="#7F6000", style=dotted, penwidth=1.6];
+  ENV -> MEC [label=" M1 heat, sun, water, dust\n surge / ESD", dir=both];
+  DCDC -> MEC [label=" heat"];
+  PFC -> MEC [label=" heat"];
+  ENV -> PLUG [label=" M2 water, dust, UV\n (connector in use / holster)"];
+
+  // ---------------------------------------------------------------- human
+  edge [color="#7030A0", fontcolor="#7030A0", style=dashed, penwidth=1.3];
+  USER -> PLUG [label=" H1 plug / unplug\n holster, cable wrap"];
+  USER -> HMI [label=" H2 sees ring\n presses button", dir=both];
+  USER -> PHONE [label=" H3"];
+
+  {rank=same; INLET; PPD}
+  NOTV -> LEG [style=invis];
+}
