@@ -18,51 +18,72 @@ def e(a, b, lab="", st="n"): E.append((a, b, lab, st))
 
 # ------------------------------------------------------------------ follows the team's flow box by box; Δ = changed, ? = to confirm
 n("S0", "dec", "DEC", "AC power\nis available?")
-n("P11", "box", "EVSE", "1.1 Standby (before EV detection) / power ON\n"
-  "508: Err=0, Incomp=0, WaitAuth=1, Auth=000, Stat=0, Rdy=0, Dis=1, Unlatch=1\n"
-  "509: Protocol=1, Power=750 W  ·  510/50A: Vctrl=0, Cap=1, Mode=0 (DC)  ·  all faults = 0\n"
-  "EVSE transmits these from power ON (standby heartbeat, 100 ms)", "Δ2 ?a ?g")
-n("P12", "box", "EV", "1.2 EV detected\nCAN ID 500 detection (no CP in V900)\nEV 501-503: Prot=1, ReqMode=1 (DC), Latch=0\nEV 588-58A: broadcast VIN", "Δ1")
+n("P11", "box", "EVSE", "1.1 Standby (before EV detection) / power ON  [state A]\n"
+  "EVSE transmits from power ON: 508 / 509 / 510 / 50A every 100 ms, 584-587 every 1 s\n"
+  "§508: Err=0 (B0.0) · Incomp=0 (B0.2) · WaitAuth=1 (B0.3) · Auth=000 (B0.4-6)\n"
+  "§508: Stop=0 (B1.0) · Stat=0 (B1.1) · Rdy=0 (B1.3) · Dis=1 (B1.5) · UnlockReq=0 (B1.7)\n"
+  "§509: Protocol=1 (B0) · Power=15 x 50 W = 750 W (B1)   510: Vctrl=0 (B0.1)\n"
+  "§50A: ACcap=0 (B0.0) · DCcap=1 (B0.1) · Unlatch=1 -> SafeToUnlatch (B0.2) · Mode=0 DC (B0.3)\n"
+  "§50A: all fault bits B1.0-B1.6, B2.0-B2.4 = 0", "Δ2 ?a ?g ?i")
+n("P12", "box", "EV", "1.2 EV detected - CAN ID 500 detection (no CP)  [state B1]\n"
+  "§501: Protocol=1 (B0) · SoC (B1)      503: ReqMode=1 DC (B0.0) · Latch=0 (B0.1)\n"
+  "§500: Enabled=0 (B1.0) · V limit (B6-7)   505: BMS voltage (B0-1)\n"
+  "§588-58A: VIN, 17 ASCII chars   580-583: EV ID / protocol ID", "Δ1")
 n("DTEMP", "dec", "DEC", "Charger temp\n< threshold?")
-n("ETEMP", "box", "ERR", "Error - high temp")
+n("ETEMP", "box", "ERR", "Error - high temp  [F11 / E401]\n§50A OverTemp=1 (B1.4) · 508 Malfunction=1 (B0.1)")
 n("WTEMP", "box", "DEC", "Wait 1 s")
-n("P13", "box", "EVSE", "1.3 Compatibility and authentication logic\n508: Auth = 011 (in progress)")
+n("P13", "box", "EVSE", "1.3 Compatibility and authentication logic  [state B2]\n"
+  "compatible if protocol V2, DC mode, EV V limit <= EVSE rated V\n"
+  "§check 501 B0 = 1 · 503 B0.0 = 1 · 500 B6-7 <= 508 B2-3\n"
+  "§508: Auth = 011 in progress (B0.4-6) · confirmed V limit (B6-7)")
 n("DCOMP", "dec", "DEC", "Compatibility\nin 6 s?")
-n("ECOMP", "box", "ERR", "Auth = 001\nIncompatible = 1", "?b")
+n("ECOMP", "box", "ERR", "Auth = 001, Incompatible = 1  [F14 / F15]\n§508: Incomp=1 (B0.2) -> E306\n§no handshake in 6 s: 508 Err=1 (B0.0) -> E305", "?b")
 n("DAUTH", "dec", "DEC", "Auth success\nin 60 s?")
-n("EAUTH", "box", "ERR", "Auth = 001")
-n("P21", "box", "EV", "2.1 Latching\nAuth updates to 010 (success)\nEV 503: Latch status = 1 (latched)\nEV 500: Charging enabled = 1")
+n("EAUTH", "box", "ERR", "Auth = 001  [F16 / I603]\n§508: Auth = 001 failed (B0.4-6)")
+n("P21", "box", "EV", "2.1 Latching  [state B3 -> B4]\nAuth updates to 010 (success)\n"
+  "§508: Auth = 010 (B0.4-6)\n§503: Latch status = 1 (B0.1)   500: Charging enabled = 1 (B1.0)")
 n("DLATCH", "dec", "DEC", "Latch successful\nin 5 s?")
-n("ELATCH", "box", "ERR", "Charging system\nerror = 1")
-n("P22", "box", "EVSE", "2.2 Safety checks (state D1)\nTurn on voltage 58.4 V (no-load voltage)\nStart safety checks", "?c")
+n("ELATCH", "box", "ERR", "Charging system error = 1  [F17]\n§508: Err=1 (B0.0)")
+n("P22", "box", "EVSE", "2.2 Safety checks  [state D1]\nTurn on voltage 58.4 V (no-load voltage)\nStart safety checks\n"
+  "§500: ReqDCCurrent = 0 A (B2-3)   50A: SafeToUnlatch = 1 until Ready", "?c")
 n("DSAFE", "dec", "DEC", "Safety checks\npass?")
-n("ESAFE", "box", "ERR", "FAILURE:\nSCD fail = 1 (ID 50A) and Err = 1 (ID 508)\nturn off voltage\ntime-out to battery voltage 2 s")
+n("ESAFE", "box", "ERR", "FAILURE  [F18 / F19]\nturn off voltage · time-out to battery voltage 2 s\n"
+  "§short circuit: 50A SCD fail=1 (B1.6) + 508 Err=1 (B0.0) -> E207\n§insulation: 508 Err=1 (B0.0) + Malfunction=1 (B0.1) -> E208")
 n("DRETRY", "dec", "DEC", "Retries < 3?")
-n("EFAIL", "box", "ERR", "Charging failed")
-n("P23", "box", "IOT", "EV 500: Req DC current = 0 A\nEVSE 508: Disable = 0, Ready = 1\n-> EVSE status = 1 (charging)")
-n("P31", "box", "EVSE", "3.1 Power flow (high voltage active)\nEV 500: requests current (> 0 A) and voltage target\nEVSE 509: supplies and reports actuals (<= 750 W)", "Δ2")
+n("EFAIL", "box", "ERR", "Charging failed\n§508 Err stays 1 until restart")
+n("P23", "box", "IOT", "Start  [state D2]\nEV 500: Req DC current = 0 A\nEVSE 508: Disable = 0, Ready = 1 -> EVSE status = 1 (charging)\n"
+  "§500: ReqDCCurrent=0 (B2-3)   508: Dis=0 (B1.5) · Rdy=1 (B1.3) · Stat=1 (B1.1)\n§50A: SafeToUnlatch = 0 (B0.2)")
+n("P31", "box", "EVSE", "3.1 Power flow (high voltage active)  [state D3]\nEV requests current and voltage target; EVSE supplies and reports actuals (<= 750 W)\n"
+  "§500: ReqDCCurrent (B2-3, 0.1 A) · DCVoltageTarget (B4-5, 0.1 V)\n"
+  "§505: BMS voltage (B0-1) · BMS current (B2-3)   501: SoC (B1)\n"
+  "§509: Vout (B2-3) · Iout (B4-5) · AvailPower 15 (B1) · remaining time (B6-7)\n"
+  "§508: AvailDCCurrent (B4-5)", "Δ2")
 n("P32", "box", "IOT", "3.2 Charging starts\nIoT and EV continuously monitor for interrupts, faults or completion\nThis charging session to be remembered")
 n("LOOP", "ell", "LOOP", "while (Active_Charging_Session)\nstart event polling cycle")
-n("CF", "dec", "DEC", "if (fault while\ncharging)", "Δ5")
-n("AF", "box", "ERR", "Output off at once (<= 30 ms)\n508: ChargingSysError = 1\ncurrent collapse E308 · CAN lost 1 s E304\nEV error E307 · over-temp E401 · > 150 V E205", "Δ5")
+n("CF", "dec", "DEC", "if (fault while\ncharging)\nsee fault table", "Δ5")
+n("AF", "box", "ERR", "Fault reaction per fault table F1-F23\nemergency: output off <= 30 ms\nerror: ramp-down >= 200 A/s, then off\n"
+  "§508: Err=1 (B0.0) and / or Malfunction=1 (B0.1)\n§50A: matching fault bit (B1 / B2)   -> state E3", "Δ5")
 n("CAC", "dec", "DEC", "if (AC voltage\ndropped)")
 n("C205", "dec", "DEC", "AC dropped\nbelow 205 V?", "?e")
-n("ADER", "box", "IOT", "Derate the charger\nDC output")
+n("ADER", "box", "IOT", "Derate the charger DC output\n§508 AvailDCCurrent (B4-5) ↓ · 509 AvailPower (B1) ↓")
 n("C180", "dec", "DEC", "AC dropped\nbelow 180 V?", "?e")
-n("ACUT", "box", "IOT", "Cut off charging")
-n("CCV", "dec", "DEC", "if (EV request\nfor CV)", "?d")
-n("ACV", "box", "IOT", "Enable charger CV mode\nEV charging stop = 0")
-n("CKEY", "dec", "DEC", "if (Key ON /\nEV stop)")
-n("K1", "box", "EV", "Target user turns key ON\nEV sets Stop Control = 1 (ID 500)\nEV charge ramp-down 200 A/s")
+n("ACUT", "box", "IOT", "Cut off charging  [F2 / E103]\n§50A ACInputUnderVoltage=1 (B2.3) · 508 Malfunction=1 (B0.1)")
+n("CCV", "dec", "DEC", "if (EV request\nfor CV)\n502 B0.0 = 1", "?d")
+n("ACV", "box", "IOT", "Enable charger CV mode\nEV charging stop = 0\n§510: Vctrl = 1 (B0.1)   500: Stop = 0 (B1.3)")
+n("CKEY", "dec", "DEC", "if (Key ON /\nEV stop)\n500 B1.3 = 1")
+n("K1", "box", "EV", "Target user turns key ON\nEV sets Stop Control = 1 (ID 500)\nEV charge ramp-down 200 A/s\n"
+  "§500: Stop=1 (B1.3) · ReqDCCurrent -> 0 · Enabled=0 (B1.0)\n§508: Stop=1 (B1.0) · Stat=0 (B1.1) · Rdy=0 (B1.3)\n"
+  "§optional: 500 CommToggle=1 (B1.5) before the EV stops CAN", "?h")
 n("K2", "dec", "DEC", "if (user action\n== Key OFF)")
-n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-authentication", "?f")
-n("K4", "dec", "DEC", "if (EV CAN back\nin bus?)")
-n("K5", "dec", "DEC", "Same VIN as the\npaused session?", "Δ4")
+n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-authentication\n§508 Auth stays 010 · EVSE keeps transmitting", "?f")
+n("K4", "dec", "DEC", "if (EV CAN back\nin bus?)\n500 received")
+n("K5", "dec", "DEC", "Same VIN as the\npaused session?\n588-58A", "Δ4")
 n("KEND", "ell", "END", "Resume window expired (TBC):\nsession closed, record saved\n-> idle", "Δ4")
-n("CEND", "dec", "DEC", "if (End charge triggered)\n< 1 A at 60 V for 1 min")
-n("E1A", "box", "EVSE", "Charge ramps down current\n(min rate 100 A/s)", "Δ3")
-n("E1B", "box", "EVSE", "END CHARGING SESSION\nopen element (state D4), EVSE status = 0", "Δ3")
-n("E1C", "box", "EVSE", "THEN: EVSE charging disable = 1\nrequest to unlatch EV = 1\n(only when I < 1 A and V <= 60 V)", "Δ3")
+n("CEND", "dec", "DEC", "if (End charge triggered)\n< 1 A at 60 V for 1 min\n509 B4-5 / B2-3")
+n("E1A", "box", "EVSE", "Charge ramps down current (min rate 100 A/s)  [state D4]\n§508: Stop=1 (B1.0) · AvailDCCurrent -> 0 (B4-5)", "Δ3")
+n("E1B", "box", "EVSE", "END CHARGING SESSION\nopen element (state D4), EVSE status = 0\n§508: Stat=0 (B1.1) · Rdy=0 (B1.3)", "Δ3")
+n("E1C", "box", "EVSE", "THEN  [state E1]: EVSE charging disable = 1, request to unlatch EV = 1\n(only when I < 1 A and V <= 60 V)\n"
+  "§508: Dis=1 (B1.5) · UnlockReq=1 (B1.7)   50A: SafeToUnlatch=1 (B0.2)", "Δ3")
 n("ENDN", "ell", "END", "System returns to\nLOCKED CHARGER STATE (IDLE)\n(break loop; standby frames continue)")
 n("WAIT", "box", "DEC", "Wait 50 ms (yield)")
 
@@ -113,23 +134,117 @@ CHECKS = [
     ("?b", "Compatibility fail sets Auth = 001; in V2, 001 means authentication failed. Incompatible = 1 alone may be enough."),
     ("?c", "58.4 V no-load suits a 16-cell LFP pack only; the V900 Rev B documents assume a short-circuit (R3) and insulation test. "
            "Which does the 750 W hardware do?"),
-    ("?d", "'EV request for CV': there is no such signal in the V2 CAN database. Which signal?"),
+    ("?d", "'EV request for CV' mapped to the draft's EV voltage-control option 502 B0.0 = 1; the EVSE answers in 510 B0.1. Confirm the scooter uses this bit."),
     ("?e", "AC limits 205 / 180 V; the V900 documents use 207 / 176 V (1 s) and 276 V over-voltage."),
     ("?f", "Resume goes straight back to charging (as in your flow). Run the 2.2 safety check again first?"),
     ("?g", "EVSE transmitting with nothing plugged in: no other node ACKs its frames, so the CAN controller goes error-passive and "
            "keeps retransmitting. Use one-shot mode (no auto-retransmit) in standby, or accept error-passive; it recovers when the scooter connects."),
+    ("?h", "Key ON: the draft has 'digital communication toggle' (500 B1.5 EV, 508 B1.6 EVSE) to request a planned CAN stop. "
+           "Should the scooter set it before it stops CAN at key ON?"),
+    ("?i", "'Unlatch=1' in your 508 list: 508 has only ReqUnlockLatch (B1.7). 'Safe to unlatch' is 50A B0.2, so it is mapped there."),
 ]
 OPEN = []
 
+FRAMES = ("CAN frames - Draft IS 17017-31 V2 Annex FF (500 kbit/s, 11-bit IDs, Intel byte order, 100 ms unless noted)",
+          ["ID", "From", "Content used in this flow (byte.bit)"], [
+    ("500", "EV", "B0.0-5 EV error flags · B1.0 charging enabled · B1.2 position · B1.3 stop control · B1.5 comm toggle · B2-3 I request (0.1 A) · B4-5 V target · B6-7 V limit"),
+    ("501", "EV", "B0 protocol (1 = V2) · B1 SoC % · B2-3 max charging time · B4-5 estimated time"),
+    ("502", "EV", "B0.0 voltage-control option (CV request)"),
+    ("503", "EV", "B0.0 requested mode (1 = DC) · B0.1 latch status · B0.2 charging error · B0.3 AC voltage error · B0.4 OBC error"),
+    ("504", "EV", "AC / OBC limits (AC only, not used)"),
+    ("505", "EV", "B0-1 BMS battery voltage · B2-3 BMS charging current"),
+    ("508", "EVSE", "B0.0 sys error · B0.1 malfunction · B0.2 incompatible · B0.3 wait auth · B0.4-6 auth status · B1.0 stop · B1.1 status · B1.3 ready · "
+                    "B1.5 disable · B1.6 comm toggle · B1.7 unlock request · B2-3 rated V · B4-5 available I · B6-7 confirmed V limit"),
+    ("509", "EVSE", "B0 protocol · B1 available power (50 W/bit, 15 = 750 W) · B2-3 output V · B4-5 output I · B6-7 remaining time"),
+    ("50A", "EVSE", "B0.0 AC capable · B0.1 DC capable · B0.2 safe to unlatch · B0.3 mode (0 = DC) · B1.0-6 and B2.0-4 fault bits (fault table)"),
+    ("50B", "EVSE", "AC output data (AC only, not used)"),
+    ("510", "EVSE", "B0.1 voltage-control option (CV answer)"),
+    ("580-583", "EV", "EV ID and protocol ID, ASCII"),
+    ("584-587", "EVSE", "EVSE ID and protocol ID, ASCII, every 1000 ms"),
+    ("588-58A", "EV", "VIN, 17 ASCII characters (588 B0-2, 589 B0-5, 58A B0-7)"),
+])
+FAULTS = ("Fault management - faults mapped to the draft's CAN flags (codes from the V2 / V900 documents)",
+          ["#", "Fault", "Detected by / threshold", "CAN flags set", "Reaction", "Then"], [
+    ("F1", "AC over-voltage", "> 276 V for 1 s (V900 docs)", "50A B2.2 · 508 B0.1", "error ramp >= 200 A/s (E101)", "E3, retry when mains OK"),
+    ("F2", "AC under-voltage", "your flow: derate < 205 V, cut off < 180 V", "50A B2.3 · 508 B0.1", "cut off (E103)", "your flow: continue loop"),
+    ("F3", "AC input over-current", "input current limit", "50A B2.1 · 508 B0.1", "error ramp", "E3"),
+    ("F4", "MCB / RCD trip", "supply lost", "50A B2.0 (if still powered)", "output off", "restart at power ON"),
+    ("F5", "Earth fault / PE missing", "PE check (TBC-29, not in hardware)", "50A B2.4 · 508 B0.1", "do not start / stop", "E3"),
+    ("F6", "DC over-voltage", "> confirmed EV limit (508 B6-7)", "50A B1.2 · 508 B0.0", "error ramp (E204)", "E3"),
+    ("F7", "DC absolute over-voltage", "> 150 V", "50A B1.2 · 508 B0.0", "emergency <= 30 ms (E205)", "E3"),
+    ("F8", "DC over-current", "> request + margin", "50A B1.1 · 508 B0.0", "error ramp", "E3"),
+    ("F9", "DC under-voltage", "output below battery V", "50A B1.3 · 508 B0.0", "error ramp", "E3"),
+    ("F10", "Rectifier overload", "module limit", "50A B1.0 · 508 B0.1", "derate, then stop", "E3 if persists"),
+    ("F11", "Over-temperature", "charger temp > threshold", "50A B1.4 · 508 B0.1", "your flow: do not start, wait 1 s (E401)", "standby"),
+    ("F12", "CAN lost while charging", "no EV frame 1 s, current > 0", "50A B1.5 · 508 B0.0", "error ramp (E304)", "E3 (not in key-ON pause)"),
+    ("F13", "EV error", "500 B0.0-5 or 503 B0.2-4 = 1", "508 B0.0", "error ramp (E307)", "E3"),
+    ("F14", "Handshake timeout", "no valid handshake in 6 s", "508 B0.0", "never energised (E305)", "standby"),
+    ("F15", "EV incompatible", "protocol / mode / V limit", "508 B0.2 = 1", "never energised (E306)", "standby"),
+    ("F16", "Authentication failed", "not done in 60 s", "508 B0.4-6 = 001", "never energised (I603)", "standby"),
+    ("F17", "Latch not reported", "503 B0.1 not 1 in 5 s", "508 B0.0", "never energised", "standby"),
+    ("F18", "Short-circuit check failed", "2.2 safety check", "50A B1.6 · 508 B0.0", "output off (E207)", "retry < 3, then failed"),
+    ("F19", "Insulation check failed", "2.2 safety check", "508 B0.0 + B0.1", "output off (E208)", "retry < 3, then failed"),
+    ("F20", "EV in wrong position", "500 B1.2 = 1", "-", "do not start", "wait"),
+    ("F21", "Current collapse / pull under load", "I < 10 % of setpoint for 5 ms", "508 B0.0", "emergency <= 30 ms (E308)", "E3"),
+    ("F22", "Latch opened under load", "503 B0.1 = 0 while charging", "508 B0.0", "emergency <= 30 ms", "E3"),
+    ("F23", "Stop from app / charger", "IoT command", "508 B1.0 = 1", "normal ramp >= 100 A/s (I601)", "E1, unlatch"),
+])
+TIMING = ("Timing - draft Annex EE values as used in the V2 documents, and your flow",
+          ["Item", "Value"], [
+    ("CAN cycle", "100 ms (ID frames 584-587: 1000 ms)"),
+    ("CAN timeout while charging", "1 s"),
+    ("Compatibility handshake", "6 s"),
+    ("Authentication", "60 s"),
+    ("Latch confirmation", "5 s (TBC)"),
+    ("Normal stop ramp", ">= 100 A/s"),
+    ("Error stop ramp", ">= 200 A/s"),
+    ("Emergency stop", "output off <= 30 ms"),
+    ("Safe to unlatch", "I < 1 A and V <= 60 V"),
+    ("End of charge (your flow)", "< 1 A at 60 V for 1 min"),
+    ("Polling loop (your flow)", "50 ms"),
+])
+
+
+def _ln(x):
+    if x.startswith("§"):
+        return f'<font face="Liberation Mono" point-size="8" color="#1F4FD8">{escape(x[1:])}</font>'
+    return escape(x)
+
 
 def lab(t):  # graphviz HTML-safe label with line breaks
-    return "<" + "<br/>".join(escape(x) for x in t.split("\n")) + ">"
+    return "<" + "<br/>".join(_ln(x) for x in t.split("\n")) + ">"
+
+
+def _cell(s, bold=False, bg=None, mono=False):
+    v = escape(s)
+    if mono: v = f'<font face="Liberation Mono" point-size="8">{v}</font>'
+    if bold: v = f"<b>{v}</b>"
+    return f'<td align="left" valign="top"{(" bgcolor=" + chr(34) + bg + chr(34)) if bg else ""}>{v}</td>'
+
+
+def panel_dot(pid, spec, mono_cols=()):
+    title, head, rows = spec
+    h = "".join(_cell(x, True, "#D9D9D9") for x in head)
+    body = "".join("<tr>" + "".join(_cell(x, j == 0, "#FFFFFF" if r % 2 else "#F7F7F7", j in mono_cols) for j, x in enumerate(row)) + "</tr>"
+                   for r, row in enumerate(rows))
+    return (f' {pid} [shape=plaintext, fontsize=9, label=<<table border="1" color="#999999" cellborder="1" cellspacing="0" cellpadding="3">'
+            f'<tr><td colspan="{len(head)}" align="left" bgcolor="#1F3864"><font color="white"><b>{escape(title)}</b></font></td></tr>'
+            f'<tr>{h}</tr>{body}</table>>];')
+
+
+def panel_html(spec):
+    title, head, rows = spec
+    h = "".join(f'<th style="background:#D9D9D9;text-align:left;padding:2px 4px;border:1px solid #999">{escape(x)}</th>' for x in head)
+    body = "".join("<tr>" + "".join(f'<td style="padding:2px 4px;border:1px solid #BBB;vertical-align:top">{"<b>" if j == 0 else ""}{escape(x)}{"</b>" if j == 0 else ""}</td>'
+                                    for j, x in enumerate(row)) + "</tr>" for row in rows)
+    return (f'<div style="background:#1F3864;color:#fff;font-weight:bold;padding:3px 4px">{escape(title)}</div>'
+            f'<table style="border-collapse:collapse;width:100%;font-size:9px">{"<tr>" + h + "</tr>"}{body}</table>')
 
 
 def dot_src():
     L = ['digraph F {',
          ' graph [fontname="Liberation Sans", rankdir=TB, newrank=true, nodesep=0.45, ranksep=0.42, pad=0.4, bgcolor="white", splines=spline, '
-         'labelloc=t, labeljust=l, label=<<font point-size="22" color="#1F3864"><b>V900 charging flow - 750 W, CAN-only detection, key-ON resume</b></font>'
+         'labelloc=t, labeljust=l, label=<<font point-size="22" color="#1F3864"><b>V900 charging flow - 750 W, CAN-only detection, key-ON resume, with Draft IS 17017-31 V2 CAN mapping and fault management</b></font>'
          '<br align="left"/><font point-size="11" color="#595959">Your charging Flow.png, box by box, for V900 (no CP, no PP sense) · '
          'Δ = changed, ? = to confirm (see list) · Draft IS 17017-31 V2 Annex EE / FF</font><br align="left"/> >];',
          ' node [fontname="Liberation Sans", fontsize=10, penwidth=1.3];',
@@ -147,6 +262,13 @@ def dot_src():
         L.append(f' {a} -> {b} [color="{c}", fontcolor="{c}", style={s}, penwidth={w}{cons}' + (f', label={lab(" " + l + " ")}' if l else "") + '];')
     for a, b in SAME:
         L.append(f' {{rank=same; {a}; {b}}}')
+    L.append('}')
+    return "\n".join(L)
+
+
+def panels_src():
+    L = ['digraph P {', ' graph [fontname="Liberation Sans", rankdir=TB, nodesep=0.3, ranksep=0.35, pad=0.2, bgcolor="white"];',
+         ' node [fontname="Liberation Sans", fontsize=9.5];']
     leg = "".join(f'<tr><td align="left" valign="top"><font color="#C00000"><b>{k}</b></font></td><td align="left">{escape(v)}</td></tr>' for k, v in CHANGES)
     opn = "".join(f'<tr><td align="left" valign="top"><font color="#ED7D31"><b>{k}</b></font></td><td align="left">{escape(v)}</td></tr>' for k, v in CHECKS)
     sw = "".join(f'<td bgcolor="{COL[k][0]}" border="1" color="{COL[k][1]}">&nbsp;{t}&nbsp;</td>' for k, t in
@@ -155,15 +277,30 @@ def dot_src():
              f'<tr><td colspan="2" align="left"><b>Swimlanes / entities</b></td></tr><tr><td colspan="2"><table border="0" cellspacing="3"><tr>{sw}</tr></table></td></tr>'
              f'<tr><td colspan="2" align="left"><b>Changed from your flow</b> (red border). Everything else is as in your flow.</td></tr>{leg}'
              f'<tr><td colspan="2" align="left"><b>To confirm</b> (orange border, not changed)</td></tr>{opn}</table>>];')
-    L.append(' S0 -> LEG [style=invis]; {rank=same; S0; LEG}')
+    L.append(panel_dot("FRAMES", FRAMES, (2,)))
+    L.append(panel_dot("TIMINGP", TIMING))
+    L.append(panel_dot("FAULTS", FAULTS))
+    L.append(' LEG -> FRAMES -> FAULTS -> TIMINGP [style=invis];')
     L.append('}')
     return "\n".join(L)
 
 
-src = dot_src()
-open(os.path.join(OUT, "V900_Charging_Flow.dot"), "w", encoding="utf-8").write(src)
-subprocess.run(["dot", "-Tpng", "-Gdpi=110", "-o", os.path.join(OUT, "V900_Charging_Flow.png")], input=src.encode(), check=True)
+src = dot_src(); psrc = panels_src()
+open(os.path.join(OUT, "V900_Charging_Flow.dot"), "w", encoding="utf-8").write(src + "\n// ---- panels\n" + psrc)
+import tempfile
+from PIL import Image
+with tempfile.TemporaryDirectory() as td:
+    fa, fb = os.path.join(td, "a.png"), os.path.join(td, "b.png")
+    subprocess.run(["dot", "-Tpng", "-Gdpi=110", "-o", fa], input=src.encode(), check=True)
+    subprocess.run(["dot", "-Tpng", "-Gdpi=110", "-o", fb], input=psrc.encode(), check=True)
+    A, B = Image.open(fa).convert("RGB"), Image.open(fb).convert("RGB")
+    top = 110   # leave the flow title visible above the panel column
+    W_ = A.width + B.width + 40; H_ = max(A.height, B.height + top)
+    C = Image.new("RGB", (W_, H_), "white"); C.paste(A, (0, 0)); C.paste(B, (A.width + 20, top))
+    C.save(os.path.join(OUT, "V900_Charging_Flow.png"))
 js = json.loads(subprocess.run(["dot", "-Tjson"], input=src.encode(), capture_output=True, check=True).stdout)
+pjs = json.loads(subprocess.run(["dot", "-Tjson"], input=psrc.encode(), capture_output=True, check=True).stdout)
+FW = float(js["bb"].split(",")[2]); PH = float(pjs["bb"].split(",")[3])
 
 # ------------------------------------------------------------------ draw.io export
 H = float(js["bb"].split(",")[3])
@@ -179,21 +316,28 @@ for o in js["objects"]:
     fc, ec = COL[actor]
     tc = "#C00000" if "Δ" in tag else "#ED7D31"
     stroke = f"strokeColor={tc};strokeWidth=2;" if tag else f"strokeColor={ec};"
-    val = escape(text).replace("\n", "<br>") + (f'<br><font color="{tc}"><b>[{escape(tag)}]</b></font>' if tag else "")
+    val = "<br>".join((f'<font face="Courier New" color="#1F4FD8" style="font-size:8px">{escape(x[1:])}</font>' if x.startswith("§") else escape(x))
+                      for x in text.split("\n")) + (f'<br><font color="{tc}"><b>[{escape(tag)}]</b></font>' if tag else "")
     fs = 9 if kind == "dec" else 10
     cells.append(f'<mxCell id="{nm}" value="{attr(val)}" style="{STY[kind]}fillColor={fc};{stroke}fontSize={fs};fontFamily=Helvetica;" vertex="1" parent="1">'
                  f'<mxGeometry x="{x - w / 2:.0f}" y="{H - y - h / 2:.0f}" width="{w:.0f}" height="{h:.0f}" as="geometry"/></mxCell>')
 # legend as a text block
 leg_html = "<b>Changed from your flow</b> (red border). Everything else is as in your flow.<br>" + "<br>".join(f'<font color="#C00000"><b>{k}</b></font> {escape(v)}' for k, v in CHANGES) \
            + "<br><br><b>To confirm</b> (orange border, not changed)<br>" + "<br>".join(f'<font color="#ED7D31"><b>{k}</b></font> {escape(v)}' for k, v in CHECKS)
-lo = next(o for o in js["objects"] if o["name"] == "LEG"); lx, ly = map(float, lo["pos"].split(",")); lw = float(lo["width"]) * 72; lh = float(lo["height"]) * 72
+lo = next(o for o in pjs["objects"] if o["name"] == "LEG"); lx, ly = map(float, lo["pos"].split(",")); lw = float(lo["width"]) * 72; lh = float(lo["height"]) * 72
+lx += FW + 40; ly = H - (PH - ly) - 0   # map panel-graph y to flow page coordinates (top aligned)
 cells.append(f'<mxCell id="LEG" value="{attr(leg_html)}" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=10;strokeColor=#999999;fillColor=#FFFFFF;spacing=6;" vertex="1" parent="1">'
              f'<mxGeometry x="{lx - lw / 2:.0f}" y="{H - ly - lh / 2:.0f}" width="{lw:.0f}" height="{lh:.0f}" as="geometry"/></mxCell>')
-cells.append('<mxCell id="TITLE" value="&lt;b&gt;V900 charging flow - 750 W, CAN-only detection, key-ON resume&lt;/b&gt;" style="text;html=1;fontSize=20;fontColor=#1F3864;" vertex="1" parent="1">'
+cells.append('<mxCell id="TITLE" value="&lt;b&gt;V900 charging flow - 750 W, CAN-only detection, key-ON resume, with Draft IS 17017-31 V2 CAN mapping and fault management&lt;/b&gt;" style="text;html=1;fontSize=20;fontColor=#1F3864;" vertex="1" parent="1">'
              '<mxGeometry x="20" y="-60" width="900" height="34" as="geometry"/></mxCell>')
+for pid, spec in (("FRAMES", FRAMES), ("TIMINGP", TIMING), ("FAULTS", FAULTS)):
+    po = next(o for o in pjs["objects"] if o["name"] == pid); px_, py_ = map(float, po["pos"].split(",")); pw = float(po["width"]) * 72; ph = float(po["height"]) * 72
+    px_ += FW + 40; py_ = H - (PH - py_)
+    cells.append(f'<mxCell id="{pid}" value="{attr(panel_html(spec))}" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=9;strokeColor=#999999;fillColor=#FFFFFF;spacing=2;overflow=fill;" vertex="1" parent="1">'
+                 f'<mxGeometry x="{px_ - pw / 2:.0f}" y="{H - py_ - ph / 2:.0f}" width="{pw:.0f}" height="{ph:.0f}" as="geometry"/></mxCell>')
 for k, ed in enumerate(js.get("edges", [])):
     a, b = gid[ed["tail"]], gid[ed["head"]]
-    if "LEG" in (a, b): continue
+    if {"LEG", "FRAMES", "TIMINGP", "FAULTS"} & {a, b}: continue
     l = next((x[2] for x in E if x[0] == a and x[1] == b), "")
     st = next((x[3] for x in E if x[0] == a and x[1] == b), "n")
     c, s, w = EST[st]
