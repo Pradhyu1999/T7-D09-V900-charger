@@ -79,11 +79,14 @@ n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-
 n("K4", "dec", "DEC", "if (EV CAN back\nin bus?)\n500 received")
 n("K5", "dec", "DEC", "Same VIN as the\npaused session?\n588-58A", "Δ4")
 n("KEND", "ell", "END", "Resume window expired (TBC):\nsession closed, record saved\n-> idle", "Δ4")
-n("CEND", "dec", "DEC", "if (End charge triggered)\n< 1 A at 60 V for 1 min\n509 B4-5 / B2-3")
+n("CEND", "dec", "DEC", "if (End charge triggered)\n100 % SoC (501 B1) / EV stop\nor < 1 A at 60 V for 1 min")
 n("E1A", "box", "EVSE", "Charge ramps down current (min rate 100 A/s)  [state D4]\n§508: Stop=1 (B1.0) · AvailDCCurrent -> 0 (B4-5)", "Δ3")
 n("E1B", "box", "EVSE", "END CHARGING SESSION\nopen element (state D4), EVSE status = 0\n§508: Stat=0 (B1.1) · Rdy=0 (B1.3)", "Δ3")
-n("E1C", "box", "EVSE", "THEN  [state E1]: EVSE charging disable = 1, request to unlatch EV = 1\n(only when I < 1 A and V <= 60 V)\n"
-  "§508: Dis=1 (B1.5) · UnlockReq=1 (B1.7)   50A: SafeToUnlatch=1 (B0.2)", "Δ3")
+n("E1C", "box", "EVSE", "Charge complete - connector stays latched  [state E1]\n"
+  "§508: Dis=1 (B1.5) · UnlockReq=0 (B1.7): the charger never asks to unlock\n"
+  "§50A: SafeToUnlatch=1 (B0.2) once I < 1 A and V <= 60 V\nsession record closed (kWh final) · standby frames continue", "Δ3 Δ6")
+n("KON", "dec", "DEC", "Key ON?\n(user, at the\nscooter)", "Δ6")
+n("E1D", "box", "EV", "Scooter unlatches (it drives the latch)\n§503: Latch = 0 (B0.1) · 500: Enabled = 0 (B1.0)\nuser unplugs -> EV CAN stops", "Δ6")
 n("ENDN", "ell", "END", "System returns to\nLOCKED CHARGER STATE (IDLE)\n(break loop; standby frames continue)")
 n("WAIT", "box", "DEC", "Wait 50 ms (yield)")
 
@@ -110,7 +113,7 @@ e("CKEY", "K1", "TRUE", "t"); e("CKEY", "CEND", "FALSE", "n")
 e("K1", "K2"); e("K2", "K3", "YES", "y"); e("K2", "K2", "no: wait", "b")
 e("K3", "K4"); e("K4", "K5", "YES", "y"); e("K4", "K4", "NO: wait", "b"); e("K4", "KEND", "window expired", "f")
 go("K5", "LOOP", "YES (continue)", "b2"); go("K5", "P11", "NO: new session", "b2")
-e("CEND", "E1A", "TRUE", "t"); e("CEND", "WAIT", "FALSE", "n"); e("E1A", "E1B"); e("E1B", "E1C"); e("E1C", "ENDN")
+e("CEND", "E1A", "TRUE", "t"); e("CEND", "WAIT", "FALSE", "n"); e("E1A", "E1B"); e("E1B", "E1C"); e("E1C", "KON"); e("KON", "KON", "no: stay latched", "b"); e("KON", "E1D", "YES", "y"); e("E1D", "ENDN")
 go("WAIT", "LOOP", "continue")
 
 SAME = [("DTEMP", "ETEMP"), ("DCOMP", "ECOMP"), ("DAUTH", "EAUTH"), ("DLATCH", "ELATCH"), ("DSAFE", "ESAFE"), ("ESAFE", "DRETRY"),
@@ -125,6 +128,8 @@ CHANGES = [
            "(was: unlatch request before the ramp)."),
     ("Δ4", "Key-ON resume without PP sense: when CAN comes back, check it is the same VIN (a different scooter starts a new session); "
            "the pause ends after a resume window (TBC)."),
+    ("Δ6", "After a full charge the connector stays latched until the user turns the key ON: the charger only allows unlatching "
+           "(50A B0.2 = 1) and never requests it (508 B1.7 = 0); the scooter unlatches at key ON. Key ON while still charging = pause (Δ4)."),
     ("Δ5", "Added fault check in the loop: without CP or PP sense a connector pull is only seen as a current collapse. "
            "CAN loss counts only while charging, so the key-ON pause is not an error."),
 ]

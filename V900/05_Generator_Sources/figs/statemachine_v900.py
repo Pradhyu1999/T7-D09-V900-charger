@@ -89,7 +89,8 @@ DY = PY + hP + 150
 hD = container("DEINIT", CX, DY, CW, "De-initializing State (D4, E1)", [
     [("E1a", 80, "Ramp-down (D4) >= 100 A/s\n§508: Stop = 1 (B1.0) · AvailDCCurrent -> 0 (B4-5)\n¤Charger_CtrlMode = 0x03 (charge complete)")],
     [("E1b", 62, "Open output (D4)\n§508: Stat = 0 (B1.1) · Rdy = 0 (B1.3)")],
-    [("E1c", 90, "Unlatch (E1) - only when I < 1 A and V <= 60 V\n§508: Dis = 1 (B1.5) · UnlockReq = 1 (B1.7)\n§50A: SafeToUnlatch = 1 (B0.2) -> EV 503: Latch = 0 (B0.1)")],
+    [("E1c", 92, "Charge complete - latched until key ON (E1)\n§508: Dis = 1 (B1.5) · UnlockReq = 0 (B1.7): no unlock request\n§50A: SafeToUnlatch = 1 (B0.2) once I < 1 A, V <= 60 V")],
+    [("E1d", 76, "Key ON -> scooter unlatches (it drives the latch)\n§503: Latch = 0 (B0.1) · 500: Enabled = 0 (B1.0)")],
 ])
 FY = TOP + hS + 170
 hF = container("FAULT", LX, FY, LW, "Fault State (E2 / E3)", [
@@ -103,7 +104,7 @@ hX = container("SHUT", SX, TOP, SW, "Shutdown State", [
     [("X1", 128, "Output off\nwaits for power cycle / service\n§508: Err = 1 (B0.0)\n§508: Stop = 1 (B1.0)\n¤Charger_OpReq = 0x03")],
 ])
 down_arrows(["S1", "S2", "S3"]); down_arrows(["B1", "B2", "B3", "B4", "D1", "D2"])
-down_arrows(["P1", "P2"]); down_arrows(["E1a", "E1b", "E1c"])
+down_arrows(["P1", "P2"]); down_arrows(["E1a", "E1b", "E1c", "E1d"])
 x0, y0, w0, h0 = boxes["C0"]; xc, yc, wc, hc = boxes["CC"]; xv, yv, wv, hv = boxes["CV"]; xd, yd, wd, hd = boxes["DR"]
 edge([(xc + wc / 2, y0 + h0), (xc + wc / 2, yc)], DK, False, "C0", "CC"); edge([(xv + wv / 2, y0 + h0), (xv + wv / 2, yv)], DK, False, "C0", "CV")
 edge([(xc + wc, yc + hc / 2), (xv, yv + hv / 2)], DK, False, "CC", "CV")
@@ -160,12 +161,12 @@ label(cx + cw + 20, yJ + 28, 215, "resume window expired (TBC)\nor a different V
 xK = cx + cw + 260
 yK1 = xy + xh + 40; yK2 = dy + 60
 edge([(cx + cw, yK1), (xK, yK1), (xK, yK2), (cx + cw, yK2)], DK, False, "CHG", "DEINIT")
-label(xK + 12, yK1 + 300, 260, "End of charge\n< 1 A at 60 V for 1 min\n§or EV 500 B1.3 Stop = 1\n§or app stop (I601, 508 B1.0)\n¤Charger_CtrlMode = 0x03\n(charge complete)", DK, "left")
+label(xK + 12, yK1 + 300, 260, "End of charge\n100 % SoC (501 B1)\nor < 1 A at 60 V for 1 min\n§or EV 500 B1.3 Stop = 1\n§or app stop (I601, 508 B1.0)\n¤Charger_CtrlMode = 0x03\n(charge complete)", DK, "left")
 # De-initializing -> Standby (bubble)
 yL = dy + dh + 40
 bubble("GS2", cx + cw / 2 - 75, yL, 150, 44, "to Standby (A)")
 edge([(cx + cw / 2, dy + dh), (cx + cw / 2, yL)], GRN, False, "DEINIT", "GS2")
-label(cx + cw / 2 + 85, yL - 6, 330, "I < 1 A, V <= 60 V, unlatched (503 B0.1 = 0)\nEV CAN stops; standby frames continue", GRN, "left")
+label(cx + cw / 2 + 85, yL - 6, 330, "key ON -> unlatched (503 B0.1 = 0) -> unplugged\nEV CAN stops; standby frames continue", GRN, "left")
 # any -> Shutdown
 yM = TOP - 40
 edge([(ix + iw / 2, iy), (ix + iw / 2, yM), (xx + xw / 2, yM), (xx + xw / 2, xy)], RED, False, "INIT", "SHUT")
