@@ -12,7 +12,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 def attr(s): return escape(s, {'"': "&quot;"})
 
 # ------------------------------------------------------------------ columns (states) and phases
-COLS = ["A", "B1", "B2", "B2\nauth", "B3", "B4", "D1", "D2", "D3", "D4\n(key ON)", "PAUSE\n(CAN off)", "RESUME\n(key OFF)", "D3", "D4", "E1\n(key ON)", "A"]
+COLS = ["A", "B1", "B2", "B2\nauth", "B3", "B4", "D1", "D2", "D3", "D4\n(key ON)", "PAUSE\n(CAN off)", "RESUME\nB3-B4-D1-D2", "D3", "D4", "E1\n(key ON)", "A"]
 PHASES = [(0, 1, "Standby", "#F2F2F2"), (1, 8, "Initialization", "#DCE6F2"), (8, 9, "Energy\ntransfer", "#E2EFDA"),
           (9, 12, "Key-ON pause and resume (no re-auth)", "#FFF2CC"), (12, 13, "Energy\ntransfer", "#E2EFDA"),
           (13, 15, "De-initialization", "#FCE4D6"), (15, 16, "Standby", "#F2F2F2")]
@@ -36,24 +36,24 @@ SIG = [
     ("EV authentication", "508H B0 b4-6", "m", [(0, 3.0, 0, "000 (standby / pending)"), (3.0, 3.85, 1, "011 in progress"),
                                                  (3.85, 15.0, 2, "010 success (kept: no re-auth on resume)"), (15.0, 16, 0, "000")]),
     ("Connector latch", "503H B0 b1 (scooter drives it)", "d", [(4.35, 14.55, "1 (latched) - through the pause and after full charge, until key ON")]),
-    ("EV charging enabled", "500H B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.4, 13.25, "1 (enabled)")]),
+    ("EV charging enabled", "500H B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.35, 13.25, "1")]),
     ("EV stop control", "500H B1 b3", "d", [(9.0, 9.6, "1 (key ON)"), (13.0, 13.9, "1")]),
     ("EVSE charging disabled", "508H B1 b5", "d", [(0, 7.0, "1 (standby, your flow; see note 5)"), (14.0, 16, "1")]),
-    ("EVSE ready", "508H B1 b3", "d", [(7.0, 9.6, "1 (ready)"), (11.3, 13.1, "1 (ready)")]),
+    ("EVSE ready", "508H B1 b3", "d", [(7.0, 9.6, "1 (ready)"), (11.75, 13.1, "1")]),
     ("EVSE status", "508H B1 b1", "d", [(8.0, 9.0, "1 (charging)"), (12.0, 13.0, "1 (charging)")]),
     ("EVSE stop control", "508H B1 b0", "d", [(9.0, 9.5, "1"), (13.0, 13.9, "1")]),
-    ("Safe to unlatch", "50AH B0 b2", "d", [(0, 7.0, "1 (Unlatch = 1 in standby)"), (9.5, 11.3, "1 (I < 1 A, V <= 60 V)"), (14.0, 16, "1")]),
+    ("Safe to unlatch", "50AH B0 b2", "d", [(0, 7.0, "1 (Unlatch = 1 in standby)"), (9.5, 11.75, "1 (I < 1 A, V <= 60 V)"), (14.0, 16, "1")]),
     ("EVSE unlock request", "508H B1 b7", "m", [(0, 16, 0, "0 throughout: the charger never asks to unlock; the scooter unlatches at key ON")]),
-    ("Charger output", "charger (750 W)", "m", [(0, 6.0, 0, ""), (6.0, 7.0, 1, "58.4 V no-load"), (7.0, 9.5, 2, "on"), (9.5, 11.3, 0, ""),
-                                               (11.3, 13.4, 2, "on (straight back, as in your flow)")]),
+    ("Charger output", "charger (750 W)", "m", [(0, 6.0, 0, ""), (6.0, 7.0, 1, "58.4 V no-load"), (7.0, 9.5, 2, "on"), (9.5, 11.45, 0, ""),
+                                               (11.45, 11.75, 1, ""), (11.75, 13.4, 2, "on (after D1 / D2 re-check)")]),
     ("Output current", "509H (≤ 750 W, ≤ 20 A)", "a", [(0, 0), (8.0, 0), (8.3, 1.0), (9.0, 1.0), (9.3, 0), (12.0, 0), (12.25, 0.75), (12.45, 0.75),
                                                        (13.0, 0.2), (13.3, 0), (16, 0)]),
 ]
 NOTES = ["Not to scale: each column is one state; edges inside a column show the order of events.",
          "Key ON (your flow): the scooter sets Stop Control = 1 and ramps down at 200 A/s; its charging CAN then stops "
          "(your flow waits for 'EV CAN back in bus'). The EVSE keeps transmitting (Ready = 0) and keeps the session.",
-         "Key OFF: the scooter's CAN comes back with the VIN. Same VIN -> straight back to charging without re-auth, as in your flow "
-         "(check ?f: run the 2.2 safety check again first?). A different VIN -> new session.",
+         "Key OFF: the scooter's CAN comes back with the VIN. Same VIN -> re-enters at latching (B3), permission (B4), safety check (D1) "
+         "and start (D2) without re-authentication (as on your State Machine page). A different VIN -> new session.",
          "The EVSE transmits from power ON (your flow). With nothing plugged in, no node ACKs its frames: use one-shot mode or "
          "accept error-passive in standby (check ?g). Error states are not shown (see the charging flow).",
          "Charging disabled follows your flow (1 in standby, 0 at Ready). The public LECCS V2 reference trace keeps it 0 until the stop (check ?a).",

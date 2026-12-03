@@ -14,7 +14,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "."
 def attr(s): return escape(s, {'"': "&quot;"})
 
 BLUE, BLUE_EC, CANC, INTC, CHKC, RED, GRN, DK = "#2C6DB8", "#1F4E79", "#1F4FD8", "#7030A0", "#C55A11", "#C00000", "#2E8B2E", "#262626"
-W, H = 2720, 1960
+W, H = 2920, 1960
 items = []          # ("box", id, parent, x, y, w, h, text, kind) | ("edge", id, pts, color, dashed, src, dst) | ("label", x, y, w, text, color, align) | ("bubble", ...)
 boxes = {}
 
@@ -51,7 +51,7 @@ def down_arrows(ids):
         edge([(ax_ + aw / 2, ay + ah), (ax_ + aw / 2, by)], DK, False, a, b)
 
 # ------------------------------------------------------------------ states
-LX, LW, IX, IW, CX, CW, SX, SW = 40, 500, 800, 580, 1600, 560, 2240, 250
+LX, LW, IX, IW, CX, CW, SX, SW = 40, 500, 820, 600, 1760, 560, 2400, 250
 TOP = 150
 hS = container("STBY", LX, TOP, LW, "Standby State (A)", [
     [("S1", 52, "Power ON\nAC power available? · self-test")],
@@ -60,15 +60,17 @@ hS = container("STBY", LX, TOP, LW, "Standby State (A)", [
     [("S3", 66, "Wait for EV\nno 500 frame · no CP, no PP sense\n?g: alone on the bus, no frame is ACKed")],
 ])
 hI = container("INIT", IX, TOP, IW, "Initializing State (B1, B2, B3, B4, D1, D2)", [
-    [("B1", 112, "EV detected (B1)\nEV connected -> first 500 frame (no CP, no PP sense)\n§501: Protocol=1 (B0) · 503: ReqMode=1 DC (B0.0), Latch=0 (B0.1)\n"
-                 "§588-58A: VIN, 17 chars · 580-583: EV ID / protocol ID\ncharger temp < threshold?")],
-    [("B2", 104, "Compatibility and authentication (B2)\ncompatible within 6 s · authenticated within 60 s\n"
-                 "§check 501 B0=1 · 503 B0.0=1 · 500 B6-7 <= 508 B2-3 -> Incomp=0 (508 B0.2)\n§508: Auth = 011 in progress -> 010 success (B0.4-6)")],
-    [("B3", 98, "Latching (B3)\nscooter drives the latch; charger waits 5 s for the status on CAN\n§508: Auth = 010 (B0.4-6) · 503: Latch = 1 (B0.1)")],
-    [("B4", 76, "EV permission check (B4)\n§500: Charging enabled = 1 (B1.0) · 508: Dis = 0 (B1.5)")],
-    [("D1", 104, "Safety checks (D1)\nturn on 58.4 V OCV · SCD test, up to 3 tries\n§500: ReqDCCurrent = 0 A (B2-3) · 50A: SafeToUnlatch = 1 (B0.2)\n?c: 58.4 V suits a 16-cell LFP pack only")],
-    [("D2", 104, "Start (D2)\nEV closes its contactor · output matched to 505 battery voltage\n§505: BMS voltage (B0-1) · 500: ReqDCCurrent = 0 A\n"
-                 "§508: Rdy = 1 (B1.3) -> Stat = 1 (B1.1) · 50A: SafeToUnlatch = 0 (B0.2)")],
+    [("B1", 124, "EV detected (B1)\nEV connected: its PP-Detect sees the plug, it starts 500-503\n§501: Protocol=1 (B0) · 503: ReqMode=1 DC (B0.0), Latch=0 (B0.1)\n"
+                 "§588-58A: VIN, 17 chars · 580-583: EV ID / protocol ID\n§EVSE keeps 508/509/510/50A from standby · 509 Power=15 (750 W)\ncharger temp < threshold?")],
+    [("B2", 124, "Compatibility and authentication (B2)\ncompatible within 6 s · authenticated within 60 s\n§508: Auth = 011 while checking (B0.4-6)\n"
+                 "§compatible: 501 B0=1 · 503 B0.0=1 · 500 B6-7 <= 508 B2-3\n§-> 508 Incomp=0 (B0.2) · confirmed V limit (B6-7) · Auth=010")],
+    [("B3", 106, "Latching (B3)\nscooter drives the latch; charger waits 5 s for the status on CAN\n§508: Auth = 010 (B0.4-6) · 503: Latch = 1 (B0.1)\nkey-OFF resume enters here (same VIN, no re-auth)")],
+    [("B4", 106, "EV permission check (B4)\nEV charging enabled AND no EVSE fault\n§500: Charging enabled = 1 (B1.0) · 508: Err = 0 (B0.0)\n"
+                 "§508 Dis stays 1 here; it goes to 0 in D2\nfault-recovered re-entry comes here")],
+    [("D1", 124, "Safety checks (D1) - EV contactor open\nturn on 58.4 V OCV · SCD test, up to 3 tries\n§500: ReqDCCurrent = 0 A (B2-3) · 50A: SafeToUnlatch = 1 (B0.2)\n"
+                 "short circuit (E207) · insulation (E208) · polarity (E211)\n¤internal command that switches the 58.4 V test: TBC\n?c: 58.4 V suits a 16-cell LFP pack only")],
+    [("D2", 124, "Start (D2)\nEV closes its contactor · output within ±x V of 505 in y s (TBC)\n§505: BMS voltage (B0-1) · 500: ReqDCCurrent = 0 A\n"
+                 "§508: Dis = 0 (B1.5) · Rdy = 1 (B1.3) -> Stat = 1 (B1.1)\n§50A: SafeToUnlatch = 0 (B0.2)\nno voltage match in y s -> Fault")],
 ])
 hC = container("CHG", CX, TOP, CW, "Charging State (D3)", [
     [("C0", 120, "Power flow (D3) - 50 ms monitoring loop\n§500: ReqDCCurrent (B2-3, 0.1 A) · DCVoltageTarget (B4-5)\n§505: BMS V (B0-1) · BMS I (B2-3) · 501: SoC (B1)\n"
@@ -116,44 +118,65 @@ dx, dy, dw, dh = B("DEINIT"); fx, fy, fw, fh = B("FAULT"); xx, xy, xw, xh = B("S
 gapL = (sx + sw, ix); gapR = (ix + iw, cx)
 
 # ------------------------------------------------------------------ transitions
-# Standby -> Initializing
-yA = sy + 120
-edge([(sx + sw, yA), (ix, yA)], DK, False, "STBY", "INIT")
-label(gapL[0] + 10, yA - 44, gapL[1] - gapL[0] - 20, "EV connected:\nfirst EV frame 500 received\n(no CP, no PP sense)")
-# Initializing -> Standby (start-up failures, as in the team's flow)
-yB = sy + sh - 40
-edge([(ix, yB), (sx + sw, yB)], RED, False, "INIT", "STBY")
-label(gapL[0] + 10, yB + 8, gapL[1] - gapL[0] - 20,
-      "start-up failure -> Standby\n§Auth = 001 (508 B0.4-6)\n§Incomp = 1 (508 B0.2)\n§no latch in 5 s: Err = 1 (508 B0.0)\n§handshake 6 s: Err = 1 (508 B0.0)\n§high temp: 50A B1.4 (wait 1 s)", RED)
-# Initializing -> Fault (safety check failed 3x)
-yC = B("D1")[1] + 50
-edge([(ix, yC), (fx + fw, yC)], RED, False, "INIT", "FAULT")
-label(gapL[0] + 10, yC + 8, gapL[1] - gapL[0] - 20, "safety check failed 3x\n§50A SCD fail = 1 (B1.6)\n§508 Err = 1 (B0.0)\nE207 / E208", RED)
-# Fault -> Initializing (auto-recovered)
-yD = min(fy + fh - 70, iy + ih - 36)
-edge([(fx + fw, yD), (ix, yD)], GRN, False, "FAULT", "INIT")
-label(gapL[0] + 10, yD - 62, gapL[1] - gapL[0] - 20, "fault auto-recovered = 1\n& EV still on CAN (500)\n-> restart from B1", GRN)
+GW = gapL[1] - gapL[0]
+b1x, b1y, b1w, b1h = B("B1"); b2x, b2y, b2w, b2h = B("B2"); b3x, b3y, b3w, b3h = B("B3"); b4x, b4y, b4w, b4h = B("B4")
+d1x, d1y, d1w, d1h = B("D1"); d2x, d2y, d2w, d2h = B("D2")
+# Standby -> B1
+yA = b1y + 22
+edge([(sx + sw, yA), (b1x, yA)], DK, False, "STBY", "B1")
+label(gapL[0] + 10, yA - 48, GW - 20, "EV connected:\nfirst 500 frame received")
+# B1 / B2 / B3 -> Standby (start-up failures)
+yB1 = b1y + b1h - 18
+edge([(b1x, yB1), (sx + sw, yB1)], RED, False, "B1", "STBY")
+label(gapL[0] + 10, yB1 - 62, GW - 20, "Charging system error = 1 (508 B0.0)\n§high temp: 50A B1.4 (wait 1 s)\n§handshake 6 s: E305", RED)
+yB2 = b2y + b2h / 2 + 10
+edge([(b2x, yB2), (sx + sw, yB2)], RED, False, "B2", "STBY")
+label(gapL[0] + 10, yB2 - 48, GW - 20, "§Auth = 001 (508 B0.4-6): I603\n§Incomp = 1 (508 B0.2): E306", RED)
+yB3 = b3y + b3h / 2
+xB3 = gapL[0] + 60
+edge([(b3x, yB3), (xB3, yB3), (xB3, sy + sh - 30), (sx + sw, sy + sh - 30)], RED, False, "B3", "STBY")
+label(xB3 + 10, yB3 + 8, gapL[1] - xB3 - 30, "Latch failure: no 503 B0.1 = 1 in 5 s\nCharging system error = 1 (508 B0.0)", RED, "left")
+# any sub-state -> Standby (bubble)
+yAny = b4y + 30
+bubble("GSI", gapL[0] + 60, yAny - 22, 150, 44, "to Standby (A)")
+edge([(ix, yAny), (gapL[0] + 210, yAny)], RED, True, "INIT", "GSI")
+label(gapL[0] + 10, yAny + 28, GW - 20, "from any sub-state:\nEV CAN lost (no 500 for 1.2 s)\n§or EV stop: 500 B1.3 = 1 / B1.0 = 0", RED)
+# D1 -> Fault
+yC = d1y + d1h / 2 + 6
+edge([(d1x, yC), (fx + fw, yC)], RED, False, "D1", "FAULT")
+label(gapL[0] + 10, yC + 8, GW - 20, "safety check failed 3x\n§50A SCD fail = 1 (B1.6) · 508 Err = 1\nE207 / E208 / E211, output off,\ndischarge <= 60 V, no energising", RED)
+# any fault during setup -> Fault
+yS = d2y + d2h / 2 + 20
+edge([(ix, yS), (fx + fw, yS)], RED, False, "INIT", "FAULT")
+label(gapL[0] + 10, yS + 8, GW - 20, "fault during setup:\nover-temp, AC, earth fault,\n§no voltage match (50A B1 / B2)", RED)
+# Fault -> B4 (recovered)
+yD = fy + fh - 60
+bubble("GB4", gapL[0] + 40, yD - 22, 200, 44, "to B4 (permission)")
+edge([(fx + fw, yD), (gapL[0] + 40, yD)], GRN, False, "FAULT", "GB4")
+label(gapL[0] + 10, yD + 28, GW - 20, "Charging system error = 0\n(fault recovered) & 500 still\nreceived & latch = 1 (503 B0.1)", GRN)
 # Fault -> Standby
 xE = sx + 120
 edge([(xE, fy), (xE, sy + sh)], GRN, False, "FAULT", "STBY")
 label(xE + 12, sy + sh + 28, 330, "fault cleared & EV gone\n(no 500 for 1.2 s)", GRN, "left")
-# Initializing -> Charging
-yF = cy + ch - 60
-edge([(ix + iw, yF), (cx, yF)], DK, False, "INIT", "CHG")
-label(gapR[0] + 8, yF - 128, gapR[1] - gapR[0] - 16, "D2 done & Fault == 0\n§508 Rdy = 1 (B1.3)\n§508 Stat = 1 (B1.1)\n¤Charger_OpReq = 0x01 (enable)\n¤CtrlMode = 0x01 / 0x02\n(CC / CV), 100 ms")
-# Charging -> Fault (go-to bubble in the right gap)
+# D2 -> Charging
+xF = cx - 70; yF1 = d2y + d2h / 2 - 10; yF2 = cy + ch - 50
+edge([(d2x + d2w, yF1), (xF, yF1), (xF, yF2), (cx, yF2)], DK, False, "D2", "CHG")
+label(gapR[0] + 150, yF2 + 18, xF - gapR[0] - 160, "D2 done & Fault == 0\n§508 Rdy = 1 (B1.3)\n§508 Stat = 1 (B1.1)\n¤Charger_OpReq = 0x01\n¤CtrlMode = 0x01 / 0x02\n(CC / CV), 100 ms", DK, "right")
+# Paused -> B3 (resume)
+xR = gapR[0] + 70; yR = py_ + ph - 50
+edge([(cx, yR), (xR, yR), (xR, b3y + b3h / 2), (b3x + b3w, b3y + b3h / 2)], GRN, False, "PAUSE", "B3")
+label(xR + 10, yR + 10, cx - xR - 20, "resume: key OFF & EV CAN back (500)\n§& same VIN (588-58A)\nskip B2 (no re-auth), re-check latch,\nthen B4, D1, D2\n¤Charger_OpReq = 0x01", GRN, "left")
+# Charging -> Fault (bubble)
 yG = cy + 95
-bubble("GF", gapR[0] + 40, yG - 22, 140, 44, "to Fault State")
-edge([(cx, yG), (gapR[0] + 180, yG)], RED, False, "CHG", "GF")
-label(gapR[0] + 8, yG + 28, gapR[1] - gapR[0] - 16, "fault while charging\n(F1-F23, see Fault State)", RED)
-# Charging <-> Paused
-xH1, xH2 = cx + 120, cx + cw - 120
+bubble("GF", cx - 190, yG - 22, 150, 44, "to Fault State")
+edge([(cx, yG), (cx - 40, yG)], RED, False, "CHG", "GF")
+label(cx - 250, yG + 28, 240, "fault while charging\n(F1-F23, see Fault State)", RED, "right")
+# Charging -> Paused
+xH1 = cx + 120
 edge([(xH1, cy + ch), (xH1, py_)], DK, False, "CHG", "PAUSE")
-label(xH1 + 10, cy + ch + 20, 220, "Key ON\n§500 B1.3 Stop = 1\n¤Charger_OpReq = 0x02", DK, "left")
-edge([(xH2, py_), (xH2, cy + ch)], GRN, False, "PAUSE", "CHG")
-label(xH2 - 270, cy + ch + 14, 260, "Key OFF & EV CAN back (500)\n& same VIN (588-58A):\nresume, no re-auth (?f)\n¤Charger_OpReq = 0x01", GRN, "right")
+label(xH1 + 10, cy + ch + 20, 260, "Key ON\n§500 B1.3 Stop = 1\n¤Charger_OpReq = 0x02", DK, "left")
 # Paused -> Standby (bubble)
-yJ = py_ + ph - 60
+yJ = py_ + 70
 bubble("GS1", cx + cw + 50, yJ - 22, 150, 44, "to Standby (A)")
 edge([(cx + cw, yJ), (cx + cw + 50, yJ)], RED, False, "PAUSE", "GS1")
 label(cx + cw + 20, yJ + 28, 215, "resume window expired (TBC)\nor a different VIN", RED, "left")
@@ -172,8 +195,7 @@ yM = TOP - 40
 edge([(ix + iw / 2, iy), (ix + iw / 2, yM), (xx + xw / 2, yM), (xx + xw / 2, xy)], RED, False, "INIT", "SHUT")
 label(ix + iw / 2 + 20, yM - 24, 1100, "from any state: Non-recoverable fault == 1 (E3)  OR  Charger_OpReq == 0x03 (shut-down), 100 ms", RED, "left")
 # Fault (E3) -> Shutdown via bubble
-yN = B("Fb")[1] + 64
-bubble("GX", fx - 0, fy + fh + 30, 170, 44, "to Shutdown State")
+bubble("GX", fx, fy + fh + 30, 170, 44, "to Shutdown State")
 edge([(fx + 85, fy + fh), (fx + 85, fy + fh + 30)], RED, False, "FAULT", "GX")
 label(fx + 185, fy + fh + 34, 300, "E3 non-recoverable", RED, "left")
 

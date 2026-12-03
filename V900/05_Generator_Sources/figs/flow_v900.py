@@ -75,7 +75,7 @@ n("K1", "box", "EV", "Target user turns key ON\nEV sets Stop Control = 1 (ID 500
   "§500: Stop=1 (B1.3) · ReqDCCurrent -> 0 · Enabled=0 (B1.0)\n§508: Stop=1 (B1.0) · Stat=0 (B1.1) · Rdy=0 (B1.3)\n"
   "§optional: 500 CommToggle=1 (B1.5) before the EV stops CAN", "?h")
 n("K2", "dec", "DEC", "if (user action\n== Key OFF)")
-n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-authentication\n§508 Auth stays 010 · EVSE keeps transmitting", "?f")
+n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-authentication\n§508 Auth stays 010 · EVSE keeps transmitting", "Δ4")
 n("K4", "dec", "DEC", "if (EV CAN back\nin bus?)\n500 received")
 n("K5", "dec", "DEC", "Same VIN as the\npaused session?\n588-58A", "Δ4")
 n("KEND", "ell", "END", "Resume window expired (TBC):\nsession closed, record saved\n-> idle", "Δ4")
@@ -91,7 +91,7 @@ n("ENDN", "ell", "END", "System returns to\nLOCKED CHARGER STATE (IDLE)\n(break 
 n("WAIT", "box", "DEC", "Wait 50 ms (yield)")
 
 # edges: n normal, y success/true, f fail, b back/loop, t true branch
-GO = {"S0": "go to\nAC power", "P11": "go to 1.1\nStandby", "LOOP": "go to\nloop"}
+GO = {"S0": "go to\nAC power", "P11": "go to 1.1\nStandby", "LOOP": "go to\nloop", "P21": "go to 2.1\nLatching"}
 _k = [0]
 def go(a, target, l="", st="b2"):
     _k[0] += 1; i = f"G{_k[0]}"
@@ -112,7 +112,7 @@ e("CCV", "ACV", "TRUE", "t"); e("CCV", "CKEY", "FALSE", "n"); go("ACV", "LOOP", 
 e("CKEY", "K1", "TRUE", "t"); e("CKEY", "CEND", "FALSE", "n")
 e("K1", "K2"); e("K2", "K3", "YES", "y"); e("K2", "K2", "no: wait", "b")
 e("K3", "K4"); e("K4", "K5", "YES", "y"); e("K4", "K4", "NO: wait", "b"); e("K4", "KEND", "window expired", "f")
-go("K5", "LOOP", "YES (continue)", "b2"); go("K5", "P11", "NO: new session", "b2")
+go("K5", "P21", "YES: resume\n(skip 1.3 auth)", "b2"); go("K5", "P11", "NO: new session", "b2")
 e("CEND", "E1A", "TRUE", "t"); e("CEND", "WAIT", "FALSE", "n"); e("E1A", "E1B"); e("E1B", "E1C"); e("E1C", "KON"); e("KON", "KON", "no: stay latched", "b"); e("KON", "E1D", "YES", "y"); e("E1D", "ENDN")
 go("WAIT", "LOOP", "continue")
 
@@ -127,7 +127,8 @@ CHANGES = [
     ("Δ3", "End of charge: ramp down and open the output first; set disable and the unlatch request only when I < 1 A and V <= 60 V "
            "(was: unlatch request before the ramp)."),
     ("Δ4", "Key-ON resume without PP sense: when CAN comes back, check it is the same VIN (a different scooter starts a new session); "
-           "the pause ends after a resume window (TBC)."),
+           "the pause ends after a resume window (TBC). Resume re-enters at 2.1 latching, then permission, safety check and start, "
+           "without re-authentication (as on your State Machine page)."),
     ("Δ6", "After a full charge the connector stays latched until the user turns the key ON: the charger only allows unlatching "
            "(50A B0.2 = 1) and never requests it (508 B1.7 = 0); the scooter unlatches at key ON. Key ON while still charging = pause (Δ4)."),
     ("Δ5", "Added fault check in the loop: without CP or PP sense a connector pull is only seen as a current collapse. "
@@ -141,7 +142,6 @@ CHECKS = [
            "Which does the 750 W hardware do?"),
     ("?d", "'EV request for CV' mapped to the draft's EV voltage-control option 502 B0.0 = 1; the EVSE answers in 510 B0.1. Confirm the scooter uses this bit."),
     ("?e", "AC limits 205 / 180 V; the V900 documents use 207 / 176 V (1 s) and 276 V over-voltage."),
-    ("?f", "Resume goes straight back to charging (as in your flow). Run the 2.2 safety check again first?"),
     ("?g", "EVSE transmitting with nothing plugged in: no other node ACKs its frames, so the CAN controller goes error-passive and "
            "keeps retransmitting. Use one-shot mode (no auto-retransmit) in standby, or accept error-passive; it recovers when the scooter connects."),
     ("?h", "Key ON: the draft has 'digital communication toggle' (500 B1.5 EV, 508 B1.6 EVSE) to request a planned CAN stop. "
