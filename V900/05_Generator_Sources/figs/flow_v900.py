@@ -21,7 +21,7 @@ n("S0", "dec", "DEC", "AC power\nis available?")
 n("P11", "box", "EVSE", "1.1 Standby (before EV detection) / power ON\n"
   "508: Err=0, Incomp=0, WaitAuth=1, Auth=000, Stat=0, Rdy=0, Dis=1, Unlatch=1\n"
   "509: Protocol=1, Power=750 W  ·  510/50A: Vctrl=0, Cap=1, Mode=0 (DC)  ·  all faults = 0\n"
-  "V900: these frames start only after the first EV frame (no CP)", "Δ1 Δ2 ?a")
+  "EVSE transmits these from power ON (standby heartbeat, 100 ms)", "Δ2 ?a ?g")
 n("P12", "box", "EV", "1.2 EV detected\nCAN ID 500 detection (no CP in V900)\nEV 501-503: Prot=1, ReqMode=1 (DC), Latch=0\nEV 588-58A: broadcast VIN", "Δ1")
 n("DTEMP", "dec", "DEC", "Charger temp\n< threshold?")
 n("ETEMP", "box", "ERR", "Error - high temp")
@@ -63,7 +63,7 @@ n("CEND", "dec", "DEC", "if (End charge triggered)\n< 1 A at 60 V for 1 min")
 n("E1A", "box", "EVSE", "Charge ramps down current\n(min rate 100 A/s)", "Δ3")
 n("E1B", "box", "EVSE", "END CHARGING SESSION\nopen element (state D4), EVSE status = 0", "Δ3")
 n("E1C", "box", "EVSE", "THEN: EVSE charging disable = 1\nrequest to unlatch EV = 1\n(only when I < 1 A and V <= 60 V)", "Δ3")
-n("ENDN", "ell", "END", "System returns to\nLOCKED CHARGER STATE (IDLE)\n(break loop)")
+n("ENDN", "ell", "END", "System returns to\nLOCKED CHARGER STATE (IDLE)\n(break loop; standby frames continue)")
 n("WAIT", "box", "DEC", "Wait 50 ms (yield)")
 
 # edges: n normal, y success/true, f fail, b back/loop, t true branch
@@ -73,7 +73,7 @@ def go(a, target, l="", st="b2"):
     _k[0] += 1; i = f"G{_k[0]}"
     n(i, "con", "CON", GO[target]); e(a, i, l, st)
 e("S0", "P11", "yes", "y"); e("S0", "S0", "no: wait", "b")
-e("P11", "P12", "first EV frame", "n")
+e("P11", "P12", "EV connected:\nEV starts sending 500-503", "n")
 e("P12", "DTEMP"); e("DTEMP", "P13", "yes", "y"); e("DTEMP", "ETEMP", "no", "f"); e("ETEMP", "WTEMP", "", "f"); go("WTEMP", "P11")
 e("P13", "DCOMP"); e("DCOMP", "DAUTH", "yes", "y"); e("DCOMP", "ECOMP", "FAIL", "f"); go("ECOMP", "P11")
 e("DAUTH", "P21", "SUCCESS", "y"); e("DAUTH", "EAUTH", "FAIL", "f"); go("EAUTH", "P11")
@@ -98,7 +98,7 @@ EST = {"n": ("#404040", "solid", 1.2), "y": ("#2E8B2E", "solid", 1.6), "f": ("#C
        "b": ("#2E8B2E", "dashed", 1.3), "b2": ("#2E8B2E", "dashed", 1.3), "t": ("#1F4FD8", "solid", 1.6)}
 
 CHANGES = [
-    ("Δ1", "No CP: the EV is detected by CAN ID 500 only; the charger starts 508 / 509 / 510 / 50A after the first EV frame."),
+    ("Δ1", "No CP: the EV is detected by CAN ID 500 only. The EVSE transmits its standby frames from power ON, as in your flow."),
     ("Δ2", "Power 750 W: 509 Power = 750 W (was 3000 W)."),
     ("Δ3", "End of charge: ramp down and open the output first; set disable and the unlatch request only when I < 1 A and V <= 60 V "
            "(was: unlatch request before the ramp)."),
@@ -116,6 +116,8 @@ CHECKS = [
     ("?d", "'EV request for CV': there is no such signal in the V2 CAN database. Which signal?"),
     ("?e", "AC limits 205 / 180 V; the V900 documents use 207 / 176 V (1 s) and 276 V over-voltage."),
     ("?f", "Resume goes straight back to charging (as in your flow). Run the 2.2 safety check again first?"),
+    ("?g", "EVSE transmitting with nothing plugged in: no other node ACKs its frames, so the CAN controller goes error-passive and "
+           "keeps retransmitting. Use one-shot mode (no auto-retransmit) in standby, or accept error-passive; it recovers when the scooter connects."),
 ]
 OPEN = []
 

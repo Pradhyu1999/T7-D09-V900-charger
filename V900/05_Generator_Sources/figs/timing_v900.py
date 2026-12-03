@@ -21,28 +21,28 @@ NC = len(COLS)
 # ------------------------------------------------------------------ signals: (label, source, kind, data)
 # kind "d": digital, data = list of (x0, x1, text) high segments; "m": multi-level, data = list of (x0, x1, level 0..2, text)
 # kind "na": not fitted; "a": analogue, data = list of (x, value 0..1); SILENT = charger not transmitting
-NOTX = 1.3
-SILENT = [(0, NOTX), (10.4, 11.3)]
+NOTX = 0
+SILENT = []
 SIG = [
     ("Control Pilot (CP)", "contact 6", "na", "Not fitted in V900 (deviation D-01). Detection is by CAN only."),
     ("Proximity Pilot (PP)", "scooter PP-Detect only", "d", [(1.0, 14.55, "Plugged: scooter sees PP-R 150 Ω (charger has no PP sense)")]),
     ("Scooter key", "user", "d", [(9.0, 11.0, "Key ON")]),
-    ("EV CAN messages", "500H-505H, 580H-58AH", "d", [(1.05, 9.6, "CAN on (EV heartbeat, 100 ms) - scooter starts first"),
+    ("EV CAN messages", "500H-505H, 580H-58AH", "d", [(1.05, 9.6, "CAN on (EV heartbeat, 100 ms) - starts when connected"),
                                                       (11.05, 14.55, "CAN back after key OFF (VIN re-sent)")]),
-    ("EVSE CAN messages", "508H-50AH, 584H-587H", "d", [(NOTX, 10.4, "CAN on (EVSE heartbeat) - starts on the first EV frame"),
-                                                        (11.3, 15.6, "restarts on the first EV frame")]),
-    ("Charging session", "charger / IoT", "d", [(NOTX, 15.0, "Session active (VIN, kWh kept through the pause)")]),
+    ("EVSE CAN messages", "508H-50AH, 584H-587H", "d", [(0, 16, "CAN on from power ON (EVSE heartbeat, standby values) - continues through the pause and after the session")]),
+    ("Charging session", "charger / IoT", "d", [(1.1, 15.0, "Session active (VIN, kWh kept through the pause)")]),
     ("EV charging mode", "503H B0 b0", "d", [(2.0, 9.6, "Requested mode = 1 (DC)"), (11.05, 14.55, "1 (DC)")]),
-    ("EVSE incompatible", "508H B0 b2", "d", [(NOTX, 2.6, "1")]),
-    ("EV authentication", "508H B0 b4-6", "m", [(NOTX, 3.0, 0, "0 pending"), (3.0, 3.85, 1, "3 in progress"), (3.85, 15.0, 2, "2 success (kept: no re-auth on resume)")]),
+    ("EVSE incompatible", "508H B0 b2", "m", [(0, 16, 0, "0 (your flow) - the LECCS reference trace has 1 until the handshake passes (check ?a)")]),
+    ("EV authentication", "508H B0 b4-6", "m", [(0, 3.0, 0, "000 (standby / pending)"), (3.0, 3.85, 1, "011 in progress"),
+                                                 (3.85, 15.0, 2, "010 success (kept: no re-auth on resume)"), (15.0, 16, 0, "000")]),
     ("Connector latch", "503H B0 b1 (scooter drives it)", "d", [(4.35, 14.3, "1 (latched) - stays closed through the pause")]),
     ("EV charging enabled", "500H B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.4, 13.25, "1 (enabled)")]),
     ("EV stop control", "500H B1 b3", "d", [(9.0, 9.6, "1 (key ON)"), (13.0, 13.9, "1")]),
-    ("EVSE charging disabled", "508H B1 b5", "d", [(NOTX, 7.0, "1 (your flow; see note 5)"), (14.0, 15.6, "1")]),
+    ("EVSE charging disabled", "508H B1 b5", "d", [(0, 7.0, "1 (standby, your flow; see note 5)"), (14.0, 16, "1")]),
     ("EVSE ready", "508H B1 b3", "d", [(7.0, 9.6, "1 (ready)"), (11.3, 13.1, "1 (ready)")]),
     ("EVSE status", "508H B1 b1", "d", [(8.0, 9.0, "1 (charging)"), (12.0, 13.0, "1 (charging)")]),
     ("EVSE stop control", "508H B1 b0", "d", [(9.0, 9.5, "1"), (13.0, 13.9, "1")]),
-    ("Safe to unlatch", "50AH B0 b2", "d", [(NOTX, 7.0, "1"), (9.5, 10.4, "1"), (14.0, 15.6, "1")]),
+    ("Safe to unlatch", "50AH B0 b2", "d", [(0, 7.0, "1 (Unlatch = 1 in standby)"), (9.5, 11.3, "1 (I < 1 A, V <= 60 V)"), (14.0, 16, "1")]),
     ("EVSE unlock request", "508H B1 b7", "d", [(14.0, 14.5, "1")]),
     ("Charger output", "charger (750 W)", "m", [(0, 6.0, 0, ""), (6.0, 7.0, 1, "58.4 V no-load"), (7.0, 9.5, 2, "on"), (9.5, 11.3, 0, ""),
                                                (11.3, 13.4, 2, "on (straight back, as in your flow)")]),
@@ -51,10 +51,11 @@ SIG = [
 ]
 NOTES = ["Not to scale: each column is one state; edges inside a column show the order of events.",
          "Key ON (your flow): the scooter sets Stop Control = 1 and ramps down at 200 A/s; its charging CAN then stops "
-         "(your flow waits for 'EV CAN back in bus'). The charger goes silent 1.2 s later but keeps the session.",
+         "(your flow waits for 'EV CAN back in bus'). The EVSE keeps transmitting (Ready = 0) and keeps the session.",
          "Key OFF: the scooter's CAN comes back with the VIN. Same VIN -> straight back to charging without re-auth, as in your flow "
          "(check ?f: run the 2.2 safety check again first?). A different VIN -> new session.",
-         "Grey band on EVSE rows = charger not transmitting (no CP, no PP sense). Error states are not shown (see the charging flow).",
+         "The EVSE transmits from power ON (your flow). With nothing plugged in, no node ACKs its frames: use one-shot mode or "
+         "accept error-passive in standby (check ?g). Error states are not shown (see the charging flow).",
          "Charging disabled follows your flow (1 in standby, 0 at Ready). The public LECCS V2 reference trace keeps it 0 until the stop (check ?a).",
          "503H requested mode: 1 = DC in the V2 DBC and the reference trace. '0 = DC' in your sheet is the charger's 50AH mode bit, not 503H."]
 EVSE_ROWS = {"EVSE CAN messages", "Charging session", "EVSE incompatible", "EV authentication", "EVSE charging disabled", "EVSE ready",
