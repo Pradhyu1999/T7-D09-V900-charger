@@ -172,7 +172,7 @@ ws.cell(r, 1, "Sheets").font = F_BB; r += 1
 SHEETS = [("Bus", "Bus parameters and bus load (formulas)"), ("Messages", "Frames: ID, sender, cycle, when sent in V900"),
           ("Signals", "All signals: position, scaling, range, start value, value table, DBC comment, V900 use"),
           ("Signal_Node", "Signals against nodes (Tx / Rx), in your signal-list layout"), ("Byte_Layout", "Bit map of every frame"),
-          ("Value_Tables", "Value names of every enumerated signal"), ("State_Values", "Key signals in every charging state (V900 design)"),
+          ("Value_Tables", "Value names of every enumerated signal"), ("State_Values", "Every state: entry and exit, time limits, outputs, frames, signal values; failure paths"),
           ("Timing", "Cycle times, timeouts and ramp rates"), ("Faults", "Fault management: faults F1-F23 and the CAN flags they set"),
           ("Name_Mapping", "Earlier names -> LECCS names"), ("Open_Items", "Points to confirm")]
 for k, v in SHEETS:
@@ -309,44 +309,163 @@ for m in MSGS:
 ws.freeze_panes = "A5"; ws.auto_filter.ref = f"A4:E{r - 1}"
 
 # ----------------------------------------------------------------------------------------------- State_Values
-ws = sheet("State_Values", "7. Key signals in every state (V900 design, fault-free session)",
-           "Same sequence as the simulator and the state machine. '->' = changes during the state. '-' = frame not on the bus (scooter CAN off).")
+ws = sheet("State_Values", "7. Every state of a session: conditions, outputs, frames and signal values (V900 design)",
+           "Table A = fault-free session incl. key-ON pause and resume. Table B = failure paths. '->' = changes during the state. "
+           "'-' = frame not on the bus (scooter CAN off). Values are raw unless a unit or value name is given.")
 ST = ["A idle (charger only)", "B1 EV detected", "B2 compatibility", "B2 authentication", "B3 latch", "B4 permission", "D1 safety check", "D2 start",
-      "D3 charging", "Key-ON pause", "D4 ramp-down", "E1 complete (latched)", "Key ON: unlatched", "A idle again"]
-header(ws, 4, ["ID", "Signal"] + ST, [7, 34] + [15] * len(ST))
-SV = [
-    ("508H", "ev_incompatibility", ["1", "1", "1 -> 0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1"]),
-    ("508H", "wait_for_authentication", ["1"] * 14),
-    ("508H", "ev_authentication_status", ["0 Pending", "0", "0 -> 3 In_Progress", "3 -> 2 Success", "2", "2", "2", "2", "2", "2", "2", "2", "2", "0"]),
-    ("508H", "evse_charging_disable", ["1", "1", "1", "1", "1", "1", "1", "1 -> 0", "0", "0 -> 1", "0", "1", "1", "1"]),
-    ("508H", "ev_supply_equipment_ready", ["0", "0", "0", "0", "0", "0", "0", "0 -> 1", "1", "1 -> 0", "1 -> 0", "0", "0", "0"]),
-    ("508H", "ev_supply_equipment_status", ["0", "0", "0", "0", "0", "0", "0", "0 -> 1", "1", "1 -> 0", "1 -> 0", "0", "0", "0"]),
-    ("508H", "ev_supply_equipment_stop_control", ["0", "0", "0", "0", "0", "0", "0", "0", "0", "1 -> 0", "1", "1 -> 0", "0", "0"]),
-    ("508H", "request_to_unlock_latch", ["0"] * 14),
-    ("508H", "charging_system_error", ["0"] * 14),
-    ("508H", "available_dc_output_current", ["20.0 A", "20.0 A", "-> min(20 A, 750 W / V)", "same", "same", "same", "same", "same", "same", "same", "same", "same", "same", "20.0 A"]),
-    ("508H", "confirmed_dc_output_voltage_limit", ["Not_Available", "Not_Available", "-> EV limit", "EV limit", "EV limit", "EV limit", "EV limit", "EV limit", "EV limit",
-                                                    "EV limit", "EV limit", "EV limit", "EV limit", "Not_Available"]),
-    ("509H", "available_dc_output_power", ["15 (750 W)"] * 14),
-    ("509H", "dc_output_voltage", ["0", "0", "0", "0", "0", "0", "58.4 V test", "-> battery V", "measured", "-> 0", "-> 0", "0", "0", "0"]),
-    ("509H", "dc_output_current", ["0", "0", "0", "0", "0", "0", "0", "0", "measured", "-> 0 (200 A/s)", "-> 0 (>= 100 A/s)", "0", "0", "0"]),
-    ("50AH", "safe_to_unlatch_connector", ["1", "1", "1", "1", "1", "1", "1", "1 -> 0", "0", "0 -> 1", "0 -> 1", "1", "1", "1"]),
-    ("500H", "ev_charging_enabled", ["-", "0", "0", "0", "0", "0 -> 1", "1", "1", "1", "1 -> 0, then CAN off", "1 -> 0", "0", "0", "-"]),
-    ("500H", "ev_charging_stop_control", ["-", "0", "0", "0", "0", "0", "0", "0", "0", "0 -> 1, then CAN off", "0 -> 1", "1", "1 -> 0", "-"]),
-    ("500H", "requested_dc_output_current", ["-", "0", "0", "0", "0", "0", "0", "0", "CC / CV request", "-> 0", "-> 0", "0", "0", "-"]),
-    ("503H", "ev_connector_latch_status", ["-", "0", "0", "0", "0 -> 1", "1", "1", "1", "1", "1 (CAN off)", "1", "1", "1 -> 0", "-"]),
-    ("501H", "battery_soc", ["-", "SoC", "SoC", "SoC", "SoC", "SoC", "SoC", "SoC", "rising", "-", "100 %", "100 %", "100 %", "-"]),
-    ("588H-58AH", "ev_vin_wmi / ev_vin_vds / ev_vin_vis", ["-", "sent", "sent", "sent until success", "-", "-", "-", "-", "-", "sent again after key OFF", "-", "-", "-", "-"]),
+      "D3 charging CC", "D3 charging CV", "Key ON: pause (scooter CAN off)", "Key OFF: resume (B3 -> D2 again)", "D4 ramp-down (end of charge)",
+      "E1 complete (latched)", "Key ON: unlatched", "Unplugged: A idle again"]
+NS = len(ST)
+def rep(v): return [v] * NS
+def ev(v, pause="- (CAN off)"):           # scooter signal: not on the bus in A, in the pause and after unplug
+    l = rep(v); l[0] = l[-1] = "-"; l[10] = pause; return l
+CTX = [  # (label, values) context rows
+    ("Enter when", ["charger power ON, self-test OK", "first 500H received (the scooter's PP-Detect started its CAN)", "charger temperature OK",
+                    "compatible: control_protocol_number = 1, requested_charging_mode = 1, dc_output_voltage_limit_parameter <= 120 V",
+                    "ev_authentication_status = 2 Success", "ev_connector_latch_status = 1", "ev_charging_enabled = 1 and charging_system_error = 0",
+                    "58.4 V test passed (no current, no short circuit)", "output matched to battery_voltage and switched on",
+                    "terminal voltage reaches dc_output_voltage_target_parameter", "key ON: ev_charging_stop_control = 1",
+                    "key OFF: scooter CAN back with the same VIN (within the resume window, TBC)",
+                    "battery full (CV current < C/20), ev_charging_stop_control = 1, < 1 A for 1 min, or app stop",
+                    "I < 1 A, scooter contactor open, output <= 60 V", "user turns the key ON", "no 500H for 1.2 s"]),
+    ("Next state", ["first 500H -> B1", "temperature OK -> B2 (high: wait, over_temperature = 1)", "compatible -> authentication",
+                    "Success -> B3", "latched -> B4", "enabled -> D1", "passed -> D2", "output on -> D3", "CV reached -> CV; key ON -> pause; stop -> D4",
+                    "BMS stop -> D4; key ON -> pause", "same VIN -> resume; other VIN or window expired -> new session", "output on -> D3",
+                    "I < 1 A -> E1", "key ON -> unlatched", "unplug -> A after 1.2 s", "-"]),
+    ("Time limit -> failure", ["-", "-", "6 s -> charging_system_error (E305)", "60 s -> ev_authentication_status = 1 (I603)",
+                               "5 s -> charging_system_error (F17)", "60 s (TBC) -> request_to_unlock_latch = 1", "3 tries -> short_circuit_detected (E207)",
+                               "match tolerance TBC", "faults: see table B", "faults: see table B", "resume window TBC", "as B3 - D2 (5 s, 60 s, 3 tries)",
+                               "start <= 1 s, ramp >= 100 A/s", "none: stays latched until key ON", "-", "-"]),
+    ("Charger output", ["off"] * 6 + ["58.4 V no-load test (1 s)", "off -> matched to battery V -> on", "on, CC (<= 20 A, <= 750 W)", "on, CV",
+                       "ramp 200 A/s -> off", "off -> 58.4 V test -> on", "ramp >= 100 A/s -> off", "off (<= 60 V)", "off", "off"]),
+    ("Scooter contactor", ["-", "open", "open", "open", "open", "open", "open", "open -> closed (after ev_supply_equipment_ready = 1)", "closed", "closed",
+                          "closed -> open", "open -> closed at D2", "closed -> open", "open", "open", "-"]),
+    ("Connector latch (driven by the scooter)", ["-", "open", "open", "open", "open -> latched", "latched", "latched", "latched", "latched", "latched",
+                                                 "latched", "latched", "latched", "latched", "latched -> open", "-"]),
+    ("Charger frames on the bus", ["508H, 509H, 510H, 50AH every 100 ms; 584H-587H every 1 s"] + rep("same")[1:]),
+    ("Scooter frames on the bus", ["none", "500H-503H, 505H, 580H-583H, 588H-58AH", "same", "same; 588H-58AH stop after Success", "500H-503H, 505H, 580H-583H",
+                                   "same", "same", "same", "same", "same", "none (CAN off)", "all again; 588H-58AH until the VIN is checked",
+                                   "500H-503H, 505H, 580H-583H", "same", "same", "none"]),
+    ("Internal: Charger_OpReq (proposed, ID TBC)", ["0x02 disable"] * 6 + ["0x01 enable (test)", "0x01 enable", "0x01 enable", "0x01 enable", "-> 0x02 disable",
+                                                    "0x01 enable from D1", "-> 0x02 disable", "0x02 disable", "0x02 disable", "0x02 disable"]),
+    ("Internal: Charger_CtrlMode (proposed, ID TBC)", ["-"] * 8 + ["0x01 CC", "0x02 CV", "-", "0x01 CC", "-", "0x03 charge complete", "-", "-"]),
 ]
-for i, (fid, sg, vals) in enumerate(SV, 5):
-    row(ws, i, [fid, sg] + vals, fill=FILL_EV if fid[:4] in ("500H", "501H", "503H", "588H") else FILL_SE, fonts={1: F_M, 2: F_M})
-    for j in range(3, 3 + len(ST)): ws.cell(i, j).alignment = CEN
-ws.freeze_panes = "C5"
-r = 5 + len(SV) + 1
+SV = [  # (section, [(frame, signal, values)])
+    ("508H se_param_1 - charger status", [
+        ("508H", "charging_system_error", rep("0")), ("508H", "ev_supply_equipment_malfunction", rep("0")),
+        ("508H", "ev_incompatibility", ["1", "1", "1 -> 0"] + ["0"] * 12 + ["1"]),
+        ("508H", "wait_for_authentication", rep("1")),
+        ("508H", "ev_authentication_status", ["0 Pending", "0", "0 -> 3 In_Progress", "3 -> 2 Success"] + ["2"] * 6 + ["2 (kept)", "2 (no re-authentication)"] + ["2"] * 3 + ["0"]),
+        ("508H", "ev_supply_equipment_stop_control", ["0"] * 10 + ["1 -> 0", "0", "1", "0"] + ["0"] * 2),
+        ("508H", "ev_supply_equipment_status", ["0"] * 7 + ["0 -> 1", "1", "1", "1 -> 0", "0 -> 1 at D2", "1 -> 0", "0", "0", "0"]),
+        ("508H", "ev_supply_equipment_ready", ["0"] * 7 + ["0 -> 1", "1", "1", "1 -> 0", "0 -> 1 at D2", "1 -> 0", "0", "0", "0"]),
+        ("508H", "waiting_state_before_charging_start (V1)", rep("0")),
+        ("508H", "evse_charging_disable", ["1"] * 7 + ["1 -> 0", "0", "0", "0 -> 1", "1 -> 0 at D2", "0", "1", "1", "1"]),
+        ("508H", "digital_communication_toggle", rep("0")), ("508H", "request_to_unlock_latch", rep("0")),
+        ("508H", "rated_dc_output_voltage", rep("120.0 V")),
+        ("508H", "available_dc_output_current", ["20.0 A", "20.0 A", "-> min(20 A, 750 W / V)"] + ["kept"] * 12 + ["20.0 A"]),
+        ("508H", "confirmed_dc_output_voltage_limit", ["Not_Available", "Not_Available", "-> EV limit"] + ["EV limit"] * 12 + ["Not_Available"])]),
+    ("509H se_param_2 - charger output", [
+        ("509H", "control_protocol_number", rep("1 Version_2")), ("509H", "available_dc_output_power", rep("15 (750 W)")),
+        ("509H", "dc_output_voltage", ["0"] * 6 + ["58.4 V (test)", "-> battery V", "measured", "measured (CV)", "-> 0", "58.4 V test, then battery V", "-> 0", "0 (<= 60 V)", "0", "0"]),
+        ("509H", "dc_output_current", ["0"] * 8 + ["measured", "tapering", "-> 0 (200 A/s)", "0 -> measured", "-> 0 (>= 100 A/s)", "0", "0", "0"]),
+        ("509H", "remaining_charging_time", ["Not_Available"] * 8 + ["minutes", "minutes", "-> Not_Available", "Not_Available -> minutes", "-> Not_Available"] + ["Not_Available"] * 3)]),
+    ("510H se_param_3 / 50AH se_param_4 - charger options and faults", [
+        ("510H", "se_voltage_control_option", ["0"] * 9 + ["0 -> 1 if 502H asks", "-> 0", "0"] + ["0"] * 4),
+        ("50AH", "ac_charging_capability", rep("0")), ("50AH", "dc_charging_capability", rep("1")), ("50AH", "charging_mode", rep("0 DC")),
+        ("50AH", "safe_to_unlatch_connector", ["1"] * 7 + ["1 -> 0", "0", "0", "0 -> 1", "1 -> 0 at D2", "0 -> 1", "1", "1", "1"]),
+        ("50AH", "fault bits (B1.0-B1.6, B2.0-B2.4)", rep("0"))]),
+    ("500H ev_param_1 - scooter status and request", [
+        ("500H", "EV error flags (B0.0-B0.5)", ev("0")),
+        ("500H", "ev_charging_enabled", ["-", "0", "0", "0", "0", "0 -> 1", "1", "1", "1", "1", "1 -> 0, then CAN off", "0 -> 1 in B4", "1 -> 0", "0", "0", "-"]),
+        ("500H", "ev_charging_position", ev("0")),
+        ("500H", "ev_charging_stop_control", ["-"] + ["0"] * 9 + ["0 -> 1, then CAN off", "0", "0 -> 1", "1", "1 -> 0", "-"]),
+        ("500H", "wait_request_to_delay_energy_transfer (V1)", ev("0")),
+        ("500H", "digital_communication_toggle", ev("0", "optional 1 before CAN off")),
+        ("500H", "requested_dc_output_current", ["-"] + ["0"] * 7 + ["CC request", "tapering", "-> 0", "0 -> request at D3", "-> 0", "0", "0", "-"]),
+        ("500H", "dc_output_voltage_target_parameter", ev("pack CV voltage")), ("500H", "dc_output_voltage_limit_parameter", ev("pack limit (checked in B2)"))]),
+    ("501H - 505H - scooter data", [
+        ("501H", "control_protocol_number", ev("1 (checked in B2)")),
+        ("501H", "battery_soc", ["-"] + ["SoC <= 99 %"] * 7 + ["rising", "rising", "-", "SoC", "100 %", "100 %", "100 %", "-"]),
+        ("501H", "estimated_charging_time", ev("minutes")),
+        ("502H", "ev_voltage_control_option", ["-"] + ["0"] * 8 + ["0 -> 1 (optional)", "-", "0"] + ["0"] * 3 + ["-"]),
+        ("503H", "requested_charging_mode", ev("1 DC (checked in B2)")),
+        ("503H", "ev_connector_latch_status", ["-", "0", "0", "0", "0 -> 1", "1", "1", "1", "1", "1", "1 (CAN off)", "1", "1", "1", "1 -> 0", "-"]),
+        ("503H", "ev_charging_error / ac_voltage_error / ev_on_board_charger_error", ev("0")),
+        ("505H", "battery_voltage", ev("pack voltage (D2 match)")),
+        ("505H", "battery_current", ["-"] + ["0"] * 7 + ["same as dc_output_current", "tapering", "-> 0, then CAN off", "0 -> current", "-> 0", "0", "0", "-"])]),
+    ("ID and VIN frames", [
+        ("580H-583H", "ev_id_low / high, ev_protocol_id_low / high", ev("sent")),
+        ("588H-58AH", "ev_vin_wmi / ev_vin_vds / ev_vin_vis", ["-", "sent", "sent", "sent until Success"] + ["-"] * 6 + ["- (CAN off)", "sent until the VIN is checked"] + ["-"] * 4),
+        ("584H-587H", "evse_id_low / high, evse_protocol_id_low / high", rep("sent (1 s)"))]),
+]
+EVFR = ("500H", "501H", "502H", "503H", "505H", "580H", "588H")
+r = 4
+ws.cell(r, 1, "A. Fault-free session (with a key-ON pause and resume)").font = F_BB; r += 1
+header(ws, r, ["ID", "Signal / item"] + ST, [11, 40] + [21] * NS); r += 1
+def sec(title):
+    global r
+    c = ws.cell(r, 1, title); c.font = F_BB
+    for j in range(1, NS + 3): ws.cell(r, j).fill = FILL_SEC; ws.cell(r, j).border = BOX
+    r += 1
+sec("Conditions, outputs and frames")
+for lab, vals in CTX:
+    assert len(vals) == NS, lab
+    row(ws, r, ["", lab] + vals, fonts={2: F_BB}); r += 1
+for title, rows in SV:
+    sec(title)
+    for fid, sg, vals in rows:
+        assert len(vals) == NS, sg
+        fill = FILL_V1 if "(V1)" in sg else (FILL_EV if fid.startswith(EVFR) else FILL_SE)
+        row(ws, r, [fid, sg] + vals, fill=fill, fonts={1: F_M, 2: F_M})
+        for j in range(3, 3 + NS): ws.cell(r, j).alignment = CEN
+        r += 1
+ws.freeze_panes = "C6"
+r += 1
 for t in ("Key-ON pause: the scooter's CAN stops; the charger keeps transmitting and keeps the session. Key OFF with the same VIN re-enters at B3, then B4, D1, D2, D3 (no re-authentication).",
           "End of charge: after E1 the connector stays latched until the user turns the key ON; the scooter then unlatches itself (the charger never sends request_to_unlock_latch = 1).",
-          "Back to idle after 1.2 s without 500H. The charger never stops transmitting while powered."):
+          "D3 CV: the scooter may ask for voltage control with 502H ev_voltage_control_option = 1; the charger answers with 510H se_voltage_control_option = 1 (your flow). Without it the scooter tapers requested_dc_output_current itself.",
+          "Internal rows: your Charger_OpReq (0x01 enable, 0x02 disable, 0x03 shutdown) and Charger_CtrlMode (0x01 CC, 0x02 CV, 0x03 charge complete) mapped to the states as a proposal; CAN IDs not known."):
     ws.cell(r, 1, t).font = F_N; r += 1
+
+# ---- B. failure paths
+r += 1
+ws.cell(r, 1, "B. Failure paths (values set by the charger; see the Faults sheet for every fault)").font = F_BB; r += 1
+FP = ["Incompatible scooter", "Handshake timeout", "Authentication failed", "Latch timeout", "No permission (B4)", "Safety check failed (D1)",
+      "Error shutdown while charging", "Emergency stop", "Supply / charger fault", "Stop from the app"]
+header(ws, r, ["ID", "Item"] + FP); r += 1
+FR = [
+    ("", "Trigger", ["control_protocol_number <> 1, requested_charging_mode <> 1, or dc_output_voltage_limit_parameter > 120 V", "no compatible handshake within 6 s",
+                     "VIN not paired and no app approval within 60 s", "no ev_connector_latch_status = 1 within 5 s", "no ev_charging_enabled = 1 within 60 s (TBC)",
+                     "58.4 V test: current flows (short circuit) 3 times, or insulation fault", "DC over / under-voltage, DC over-current, EV fault flag, CAN lost 1 s",
+                     "latch opened or connector pulled under load, current collapse, > 150 V for 30 ms", "AC over / under-voltage, AC over-current, over-temperature, rectifier overload, earth fault",
+                     "IoT stop command"]),
+    ("", "Detected in", ["B2", "B2", "B2 authentication", "B3", "B4", "D1", "D2, D3", "D3", "any state", "D3"]),
+    ("", "Output reaction", ["never on", "never on", "never on", "never on", "never on", "test voltage off", "start <= 100 ms, ramp >= 200 A/s", "off <= 30 ms; <= 60 V within 1 s",
+                             "derate first (AC low, overload), then ramp >= 200 A/s", "within 1 s, ramp >= 100 A/s"]),
+    ("508H", "charging_system_error", ["0", "1", "0", "1", "0", "1 (until restart)", "1", "1", "0", "0"]),
+    ("508H", "ev_supply_equipment_malfunction", ["0", "0", "0", "0", "0", "1 if insulation (E208)", "0", "0", "1", "0"]),
+    ("508H", "ev_incompatibility", ["stays 1", "1", "0", "0", "0", "0", "0", "0", "unchanged", "0"]),
+    ("508H", "ev_authentication_status", ["0 Pending (not 1: that means auth failed)", "0", "1 Failed", "2", "2", "2", "2", "2", "unchanged", "2"]),
+    ("508H", "ev_supply_equipment_stop_control", ["0", "0", "0", "0", "0", "0", "1", "1", "1 if charging", "1"]),
+    ("508H", "ev_supply_equipment_status / ready", ["0 / 0", "0 / 0", "0 / 0", "0 / 0", "0 / 0", "0 / 0", "-> 0 / 0", "-> 0 / 0", "-> 0 / 0", "-> 0 / 0"]),
+    ("508H", "evse_charging_disable", ["1", "1", "1", "1", "1", "1", "-> 1", "-> 1", "-> 1", "-> 1 at E1"]),
+    ("508H", "request_to_unlock_latch", ["0", "0", "0", "0", "0 -> 1", "0", "0", "0", "0", "0"]),
+    ("50AH", "fault bit", ["-", "-", "-", "-", "-", "short_circuit_detected (E207)", "dc_over_voltage / dc_over_current / dc_under_voltage / can_comm_fail",
+                           "dc_over_voltage (> 150 V)", "ac_over_voltage / ac_under_voltage / ac_over_current / over_temperature / rectifier_overload_alarm / earth_fault", "-"]),
+    ("50AH", "safe_to_unlatch_connector", ["1", "1", "1", "1", "1", "1 when <= 60 V", "1 when I < 1 A and <= 60 V", "1 when <= 60 V", "1 when I < 1 A and <= 60 V", "1 after output off"]),
+    ("", "Code", ["E306", "E305", "I603", "F17", "new info code (TBC)", "E207 / E208", "E204, E304, E307 ...", "E205, E308", "E101, E103, E401 ...", "I601"]),
+    ("", "Next state", ["B2 keeps checking; B1 after 6 s", "B1 (standby)", "B1", "B1", "B1 when ev_connector_latch_status = 0", "failed (E3) until restart", "E3",
+                        "E3", "E3 (before start: stay in standby)", "D4 -> E1"]),
+    ("", "Recovery", ["the scooter may change its parameters (draft EE.3.2)", "new session after unplug", "retry is the charger's choice; app approval",
+                      "new session", "retry the handshake once, then wait for unplug", "charger restart", "E3 -> B4 when the fault is gone, 500H received and latch = 1",
+                      "as error shutdown; scooter gone -> idle after 1.2 s", "when mains / temperature is OK", "connector stays latched until key ON"]),
+]
+for fid, lab, vals in FR:
+    assert len(vals) == len(FP), lab
+    row(ws, r, [fid, lab] + vals, fill=FILL_SE if fid else None, fonts={1: F_M, 2: F_BB if not fid else F_M})
+    for j in range(3, 3 + len(FP)): ws.cell(r, j).alignment = CEN
+    r += 1
 
 # ----------------------------------------------------------------------------------------------- Timing
 ws = sheet("Timing", "8. Timing, timeouts and ramp rates")
@@ -418,7 +537,9 @@ OI = [("Permission timeout in B4", "60 s, then request unlock and go to B1 (the 
       ("waiting_state_before_charging_start (508H byte 1 bit 4)", "Sent as 0. The V2 happy-flow PCAN trace shows a charger setting it in standby: confirm its meaning.", "V900 team"),
       ("Internal charger frames (Charger_OpReq, Charger_CtrlMode)", "Not in this matrix: their CAN IDs are not known.", "V900 team"),
       ("Module AC input range", "Your Idle state says > 85 V to < 265 V; the flow uses 205 V (derate) and 180 V (cut-off); the V900 documents say 176-276 V.", "V900 team"),
-      ("Your signal list", "Align the spellings with the LECCS DBC (see Name_Mapping).", "V900 team")]
+      ("Your signal list", "Align the spellings with the LECCS DBC (see Name_Mapping).", "V900 team"),
+      ("Internal commands per state", "Charger_OpReq / Charger_CtrlMode values per state in State_Values are a proposal; confirm them and give the CAN IDs.", "V900 team"),
+      ("CV handshake 502H / 510H", "Does the scooter set ev_voltage_control_option = 1 for CV, or does it only taper requested_dc_output_current?", "Scooter team")]
 for i, (a, b, c) in enumerate(OI, 5): row(ws, i, [i - 4, a, b, c])
 ws.freeze_panes = "A5"
 
