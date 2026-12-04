@@ -54,14 +54,14 @@ variables
   const int ST_DSTOP = 8;  const int ST_DSAFE = 9; const int ST_ESTOP = 10; const int ST_EHOLD = 11;
 
   msTimer tTick;
-  message EVSE_508_Param1      m508;
-  message EVSE_509_Param2      m509;
-  message EVSE_510_Param3      m510;
-  message EVSE_50A_Param4      m50A;
-  message EVSE_584_ID1         m584;
-  message EVSE_585_ID2         m585;
-  message EVSE_586_ProtocolID1 m586;
-  message EVSE_587_ProtocolID2 m587;
+  message se_param_1      m508;
+  message se_param_2      m509;
+  message se_param_3      m510;
+  message se_param_4      m50A;
+  message se_id_low         m584;
+  message se_id_high         m585;
+  message se_protocol_id_low m586;
+  message se_protocol_id_high m587;
 
   char gEvseId[17]   = "V900SN0000000123";
   char gEvseProt[17] = "IS17017-31V2DC09";
@@ -398,35 +398,35 @@ void evseTransmit()
   k = c % 25;
   if (k == 1)
   {
-    m508.SE_ChargingSysError = gSysErr;   m508.SE_Malfunction = gMalf;      m508.SE_EVIncompatibility = gIncompat;
-    m508.SE_WaitForAuth = gWaitAuth;      m508.SE_EVAuthStatus = gAuth;     m508.SE_StopControl = gStopCtl;
-    m508.SE_Status = gStatus;             m508.SE_Ready = gReady;           m508.SE_ChargingDisable = gDisable;
-    m508.SE_DigitalCommToggle = gToggle;  m508.SE_ReqUnlockLatch = gUnlockReq;
-    m508.SE_RatedDCVoltage.phys = V_RATED;
-    m508.SE_AvailDCCurrent.phys = gIAdv;
-    m508.SE_ConfirmedDCVoltLimit.phys = gConfVlim;
+    m508.charging_system_error = gSysErr;   m508.ev_supply_equipment_malfunction = gMalf;      m508.ev_incompatibility = gIncompat;
+    m508.wait_for_authentication = gWaitAuth;      m508.ev_authentication_status = gAuth;     m508.ev_supply_equipment_stop_control = gStopCtl;
+    m508.ev_supply_equipment_status = gStatus;             m508.ev_supply_equipment_ready = gReady;  m508.waiting_state_before_charging_start = 0;           m508.evse_charging_disable = gDisable;
+    m508.digital_communication_toggle = gToggle;  m508.request_to_unlock_latch = gUnlockReq;
+    m508.rated_dc_output_voltage.phys = V_RATED;
+    m508.available_dc_output_current.phys = gIAdv;
+    m508.confirmed_dc_output_voltage_limit.phys = gConfVlim;
     output(m508);
   }
   else if (k == 3)
   {
-    m509.SE_ControlProtocolNum = 1;
-    m509.SE_AvailDCPower = (long)(gPMax / 50.0);
-    m509.SE_DCOutputVoltage.phys = gVOut;
-    m509.SE_DCOutputCurrent.phys = gIMeas;
-    m509.SE_RemainingChgTime = gRxEst;
+    m509.control_protocol_number = 1;
+    m509.available_dc_output_power = (long)(gPMax / 50.0);
+    m509.dc_output_voltage.phys = gVOut;
+    m509.dc_output_current.phys = gIMeas;
+    m509.remaining_charging_time = gRxEst;
     output(m509);
   }
   else if (k == 5)
   {
-    m510.SE_VoltageControlOption = 0;
+    m510.se_voltage_control_option = 0;
     output(m510);
   }
   else if (k == 7)
   {
-    m50A.SE_ACChargingCapability = 0;  m50A.SE_DCChargingCapability = 1;  m50A.SE_SafeToUnlatch = gSafe;
-    m50A.SE_ChargingMode = 0;          m50A.SE_RectifierOverload = 0;     m50A.SE_DCOverCurrent = 0;
-    m50A.SE_DCOverVoltage = gFOV;      m50A.SE_DCUnderVoltage = 0;        m50A.SE_OverTemperature = gFOT;
-    m50A.SE_CANCommFail = gFCAN;       m50A.SE_ShortCircuitFail = gFSCD;
+    m50A.ac_charging_capability = 0;  m50A.dc_charging_capability = 1;  m50A.safe_to_unlatch_connector = gSafe;
+    m50A.charging_mode = 0;          m50A.rectifier_overload_alarm = 0;     m50A.dc_over_current = 0;
+    m50A.dc_over_voltage = gFOV;      m50A.dc_under_voltage = 0;        m50A.over_temperature = gFOT;
+    m50A.can_comm_fail = gFCAN;       m50A.short_circuit_detected = gFSCD;
     output(m50A);
   }
   else if (c == 11) output(m584);
@@ -436,47 +436,47 @@ void evseTransmit()
 }
 
 // ===================================================================================================== receive (from the EV)
-on message EV_500_Param1
+on message ev_param_1
 {
   gLastRx = nowMs();
   if (gState == ST_A) { gRxInA = 1; return; }
   gRx500 = nowMs(); gHave500 = 1; gRxAny = 1;
-  gRxEnabled = this.EV_ChargingEnabled;
-  gRxStop    = this.EV_ChargingStopControl;
-  gRxEvErr   = this.EV_EnergyTransferSysErr || this.EV_BattOvervoltage || this.EV_BattUndervoltage ||
-               this.EV_BattCurrentDeviationErr || this.EV_HighBattTemp || this.EV_BattVoltDeviationErr;
-  gRxReqI    = this.EV_ReqDCCurrent.phys;
-  gRxVLim    = this.EV_DCVoltageLimit.phys;
+  gRxEnabled = this.ev_charging_enabled;
+  gRxStop    = this.ev_charging_stop_control;
+  gRxEvErr   = this.energy_transfer_system_error || this.battery_overvoltage || this.battery_undervoltage ||
+               this.battery_current_deviation_error || this.high_battery_temperature || this.battery_voltage_deviation_error;
+  gRxReqI    = this.requested_dc_output_current.phys;
+  gRxVLim    = this.dc_output_voltage_limit_parameter.phys;
 }
 
-on message EV_501_Param2
+on message ev_param_2
 {
   gLastRx = nowMs();
   if (gState == ST_A) { gRxInA = 1; return; }
   gRx501 = nowMs(); gHave501 = 1; gRxAny = 1;
-  gRxProto = this.EV_ControlProtocolNum;
-  gRxEst   = this.EV_EstChargingTime;
+  gRxProto = this.control_protocol_number;
+  gRxEst   = this.estimated_charging_time;
 }
 
-on message EV_503_Param4
+on message ev_param_4
 {
   gLastRx = nowMs();
   if (gState == ST_A) { gRxInA = 1; return; }
   gRx503 = nowMs(); gHave503 = 1; gRxAny = 1;
-  gRxMode   = this.EV_ReqChargingMode;
-  gRxLatch  = this.EV_ConnectorLatchStatus;
-  gRxChgErr = this.EV_ChargingError;
+  gRxMode   = this.requested_charging_mode;
+  gRxLatch  = this.ev_connector_latch_status;
+  gRxChgErr = this.ev_charging_error;
 }
 
-on message EV_505_Param6
+on message ev_param_6
 {
   gLastRx = nowMs();
   if (gState == ST_A) { gRxInA = 1; return; }
   gRx505 = nowMs(); gHave505 = 1; gRxAny = 1;
-  gRxVBatt = this.EV_BMSBattVoltage.phys;
+  gRxVBatt = this.battery_voltage.phys;
 }
 
-on message EV_588_VIN1
+on message ev_vin_wmi
 {
   int k;
   gLastRx = nowMs();
@@ -485,7 +485,7 @@ on message EV_588_VIN1
   gVinSeen = gVinSeen | 1;
 }
 
-on message EV_589_VIN2
+on message ev_vin_vds
 {
   int k;
   gLastRx = nowMs();
@@ -494,7 +494,7 @@ on message EV_589_VIN2
   gVinSeen = gVinSeen | 2;
 }
 
-on message EV_58A_VIN3
+on message ev_vin_vis
 {
   int k;
   gLastRx = nowMs();

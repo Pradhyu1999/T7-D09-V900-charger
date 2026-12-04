@@ -14,6 +14,7 @@ def sh(*a, cwd=HERE):
 make_v900_can.build()
 shutil.copy(f"{HERE}/extra/plot_v900.py", f"{HERE}/tools/plot_v900.py")
 shutil.copy(f"{HERE}/make_v900_can.py", f"{HERE}/tools/make_v900_can.py")
+for _f in ("leccs_names.py", "leccs_step.py"): shutil.copy(f"{HERE}/{_f}", f"{HERE}/tools/{_f}")
 print(sh("tools/gen_dbc.py", "pkg/dbc").strip())
 if os.path.exists(f"{HERE}/work/traces"): shutil.rmtree(f"{HERE}/work/traces")
 out = sh("tools/scenarios.py", "work/traces")
@@ -32,7 +33,8 @@ _rc = _g.glob("/root/.claude/skills/synced/*/xlsx/scripts/recalc.py")[0]
 _r = subprocess.run([PY, _rc, f"{HERE}/pkg/docs/V900_LECCS_V2_CAN_Matrix_SE-CAN-V900-001_RevA.xlsx", "60"], capture_output=True, text=True).stdout
 assert '"total_errors": 0' in _r, _r
 print("matrix recalculated, 0 errors")
-readme = open(f"{HERE}/extra/README_template.md", encoding="utf-8").read()
+import leccs_names
+readme = leccs_names.apply(open(f"{HERE}/extra/README_template.md", encoding="utf-8").read())
 readme = readme.replace("{N_SCEN}", str(len(S))).replace("{N_CHECKS}", str(n_chk)).replace("{N_FAIL}", str(n_fail))
 open(f"{HERE}/pkg/README.md", "w", encoding="utf-8").write(readme)
 
@@ -46,7 +48,7 @@ os.makedirs(f"{D}/traces"); os.makedirs(f"{D}/tools")
 for f in sorted(os.listdir(f"{HERE}/work/traces")):
     if f.endswith(".asc"): shutil.copy(f"{HERE}/work/traces/{f}", f"{D}/traces/{f}")
 shutil.copy("/home/claude/t7d/can/work/traces/LECCS_V2_HappyFlow_Reference_PCAN.asc", f"{D}/traces/")
-for f in ("spec.py", "gen_dbc.py", "refmodel.py", "scenarios.py", "capl_lint.py", "parse_trc.py", "plot_v900.py", "make_v900_can.py"):
+for f in ("spec.py", "gen_dbc.py", "refmodel.py", "scenarios.py", "capl_lint.py", "parse_trc.py", "plot_v900.py", "make_v900_can.py", "leccs_names.py", "leccs_step.py"):
     shutil.copy(f"{HERE}/tools/{f}", f"{D}/tools/{f}")
 Z = f"{HERE}/dist/V900_LECCS_CANoe.zip"
 with zipfile.ZipFile(Z, "w", zipfile.ZIP_DEFLATED) as z:

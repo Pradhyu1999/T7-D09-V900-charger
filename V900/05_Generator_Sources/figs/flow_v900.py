@@ -20,73 +20,86 @@ def e(a, b, lab="", st="n"): E.append((a, b, lab, st))
 n("S0", "dec", "DEC", "AC power\nis available?")
 n("P11", "box", "EVSE", "1.1 Standby (before EV detection) / power ON  [state A]\n"
   "EVSE transmits from power ON: 508 / 509 / 510 / 50A every 100 ms, 584-587 every 1 s\n"
-  "§508: Err=0 (B0.0) · Incomp=0 (B0.2) · WaitAuth=1 (B0.3) · Auth=000 (B0.4-6)\n"
-  "§508: Stop=0 (B1.0) · Stat=0 (B1.1) · Rdy=0 (B1.3) · Dis=1 (B1.5) · UnlockReq=0 (B1.7)\n"
-  "§509: Protocol=1 (B0) · Power=15 x 50 W = 750 W (B1)   510: Vctrl=0 (B0.1)\n"
-  "§50A: ACcap=0 (B0.0) · DCcap=1 (B0.1) · Unlatch=1 -> SafeToUnlatch (B0.2) · Mode=0 DC (B0.3)\n"
-  "§50A: all fault bits B1.0-B1.6, B2.0-B2.4 = 0", "Δ2 ?a ?g ?i")
+  "§508 se_param_1: charging_system_error=0 (B0.0) · ev_incompatibility=0 (B0.2)\n"
+  "§   wait_for_authentication=1 (B0.3) · ev_authentication_status=000 (B0.4-6)\n"
+  "§   ev_supply_equipment_stop_control=0 (B1.0) · ev_supply_equipment_status=0 (B1.1)\n"
+  "§   ev_supply_equipment_ready=0 (B1.3) · evse_charging_disable=1 (B1.5) · request_to_unlock_latch=0 (B1.7)\n"
+  "§509 se_param_2: control_protocol_number=1 (B0) · available_dc_output_power=15 x 50 W = 750 W (B1)\n"
+  "§510 se_param_3: se_voltage_control_option=0 (B0.1)\n"
+  "§50A se_param_4: ac_charging_capability=0 (B0.0) · dc_charging_capability=1 (B0.1)\n"
+  "§   safe_to_unlatch_connector=1 (B0.2, your 'Unlatch=1') · charging_mode=0 DC (B0.3)\n"
+  "§   all fault bits B1.0-B1.6, B2.0-B2.4 = 0", "Δ2 ?a ?g ?i")
 n("P12", "box", "EV", "1.2 EV detected - CAN ID 500 detection (no CP)  [state B1]\n"
-  "§501: Protocol=1 (B0) · SoC (B1)      503: ReqMode=1 DC (B0.0) · Latch=0 (B0.1)\n"
-  "§500: Enabled=0 (B1.0) · V limit (B6-7)   505: BMS voltage (B0-1)\n"
-  "§588-58A: VIN, 17 ASCII chars   580-583: EV ID / protocol ID", "Δ1")
+  "§501 ev_param_2: control_protocol_number=1 (B0) · battery_soc (B1)\n"
+  "§503 ev_param_4: requested_charging_mode=1 DC (B0.0) · ev_connector_latch_status=0 (B0.1)\n"
+  "§500 ev_param_1: ev_charging_enabled=0 (B1.0) · dc_output_voltage_limit_parameter (B6-7)\n"
+  "§505 ev_param_6: battery_voltage (B0-1)\n"
+  "§588-58A ev_vin_wmi / ev_vin_vds / ev_vin_vis: VIN, 17 ASCII chars\n"
+  "§580-583 ev_id_low / ev_id_high / ev_protocol_id_low / ev_protocol_id_high", "Δ1")
 n("DTEMP", "dec", "DEC", "Charger temp\n< threshold?")
-n("ETEMP", "box", "ERR", "Error - high temp  [F11 / E401]\n§50A OverTemp=1 (B1.4) · 508 Malfunction=1 (B0.1)")
+n("ETEMP", "box", "ERR", "Error - high temp  [F11 / E401]\n§50A over_temperature=1 (B1.4) · 508 ev_supply_equipment_malfunction=1 (B0.1)")
 n("WTEMP", "box", "DEC", "Wait 1 s")
 n("P13", "box", "EVSE", "1.3 Compatibility and authentication logic  [state B2]\n"
   "compatible if protocol V2, DC mode, EV V limit <= EVSE rated V\n"
-  "§check 501 B0 = 1 · 503 B0.0 = 1 · 500 B6-7 <= 508 B2-3\n"
-  "§508: Auth = 011 in progress (B0.4-6) · confirmed V limit (B6-7)")
+  "§check 501 control_protocol_number = 1 · 503 requested_charging_mode = 1\n"
+  "§      500 dc_output_voltage_limit_parameter <= 508 rated_dc_output_voltage\n"
+  "§508: ev_authentication_status = 011 in progress (B0.4-6)\n"
+  "§508: confirmed_dc_output_voltage_limit (B6-7)")
 n("DCOMP", "dec", "DEC", "Compatibility\nin 6 s?")
-n("ECOMP", "box", "ERR", "Auth = 001, Incompatible = 1  [F14 / F15]\n§508: Incomp=1 (B0.2) -> E306\n§no handshake in 6 s: 508 Err=1 (B0.0) -> E305", "?b")
+n("ECOMP", "box", "ERR", "Auth = 001, Incompatible = 1  [F14 / F15]\n§508: ev_incompatibility=1 (B0.2) -> E306\n§no handshake in 6 s: 508 charging_system_error=1 (B0.0) -> E305", "?b")
 n("DAUTH", "dec", "DEC", "Auth success\nin 60 s?")
-n("EAUTH", "box", "ERR", "Auth = 001  [F16 / I603]\n§508: Auth = 001 failed (B0.4-6)")
+n("EAUTH", "box", "ERR", "Auth = 001  [F16 / I603]\n§508: ev_authentication_status = 001 failed (B0.4-6)")
 n("P21", "box", "EV", "2.1 Latching  [state B3 -> B4]\nAuth updates to 010 (success)\n"
-  "§508: Auth = 010 (B0.4-6)\n§503: Latch status = 1 (B0.1)   500: Charging enabled = 1 (B1.0)")
+  "§508: ev_authentication_status = 010 (B0.4-6)\n§503: ev_connector_latch_status = 1 (B0.1)   500: ev_charging_enabled = 1 (B1.0)")
 n("DLATCH", "dec", "DEC", "Latch successful\nin 5 s?")
-n("ELATCH", "box", "ERR", "Charging system error = 1  [F17]\n§508: Err=1 (B0.0)")
+n("ELATCH", "box", "ERR", "Charging system error = 1  [F17]\n§508: charging_system_error=1 (B0.0)")
 n("P22", "box", "EVSE", "2.2 Safety checks  [state D1]\nTurn on voltage 58.4 V (no-load voltage)\nStart safety checks\n"
-  "§500: ReqDCCurrent = 0 A (B2-3)   50A: SafeToUnlatch = 1 until Ready", "?c")
+  "§500: requested_dc_output_current = 0 A (B2-3)\n§50A: safe_to_unlatch_connector = 1 until ev_supply_equipment_ready = 1", "?c")
 n("DSAFE", "dec", "DEC", "Safety checks\npass?")
 n("ESAFE", "box", "ERR", "FAILURE  [F18 / F19]\nturn off voltage · time-out to battery voltage 2 s\n"
-  "§short circuit: 50A SCD fail=1 (B1.6) + 508 Err=1 (B0.0) -> E207\n§insulation: 508 Err=1 (B0.0) + Malfunction=1 (B0.1) -> E208")
+  "§short circuit: 50A short_circuit_detected=1 (B1.6) + 508 charging_system_error=1 (B0.0) -> E207\n"
+  "§insulation: 508 charging_system_error=1 (B0.0) + ev_supply_equipment_malfunction=1 (B0.1) -> E208")
 n("DRETRY", "dec", "DEC", "Retries < 3?")
-n("EFAIL", "box", "ERR", "Charging failed\n§508 Err stays 1 until restart")
+n("EFAIL", "box", "ERR", "Charging failed\n§508 charging_system_error stays 1 until restart")
 n("P23", "box", "IOT", "Start  [state D2]\nEV 500: Req DC current = 0 A\nEVSE 508: Disable = 0, Ready = 1 -> EVSE status = 1 (charging)\n"
-  "§500: ReqDCCurrent=0 (B2-3)   508: Dis=0 (B1.5) · Rdy=1 (B1.3) · Stat=1 (B1.1)\n§50A: SafeToUnlatch = 0 (B0.2)")
+  "§500: requested_dc_output_current=0 (B2-3)\n"
+  "§508: evse_charging_disable=0 (B1.5) · ev_supply_equipment_ready=1 (B1.3) · ev_supply_equipment_status=1 (B1.1)\n"
+  "§50A: safe_to_unlatch_connector = 0 (B0.2)")
 n("P31", "box", "EVSE", "3.1 Power flow (high voltage active)  [state D3]\nEV requests current and voltage target; EVSE supplies and reports actuals (<= 750 W)\n"
-  "§500: ReqDCCurrent (B2-3, 0.1 A) · DCVoltageTarget (B4-5, 0.1 V)\n"
-  "§505: BMS voltage (B0-1) · BMS current (B2-3)   501: SoC (B1)\n"
-  "§509: Vout (B2-3) · Iout (B4-5) · AvailPower 15 (B1) · remaining time (B6-7)\n"
-  "§508: AvailDCCurrent (B4-5)", "Δ2")
+  "§500: requested_dc_output_current (B2-3, 0.1 A) · dc_output_voltage_target_parameter (B4-5, 0.1 V)\n"
+  "§505: battery_voltage (B0-1) · battery_current (B2-3)   501: battery_soc (B1)\n"
+  "§509: dc_output_voltage (B2-3) · dc_output_current (B4-5) · available_dc_output_power 15 (B1)\n"
+  "§509: remaining_charging_time (B6-7)   508: available_dc_output_current (B4-5)", "Δ2")
 n("P32", "box", "IOT", "3.2 Charging starts\nIoT and EV continuously monitor for interrupts, faults or completion\nThis charging session to be remembered")
 n("LOOP", "ell", "LOOP", "while (Active_Charging_Session)\nstart event polling cycle")
 n("CF", "dec", "DEC", "if (fault while\ncharging)\nsee fault table", "Δ5")
 n("AF", "box", "ERR", "Fault reaction per fault table F1-F23\nemergency: output off <= 30 ms\nerror: ramp-down >= 200 A/s, then off\n"
-  "§508: Err=1 (B0.0) and / or Malfunction=1 (B0.1)\n§50A: matching fault bit (B1 / B2)   -> state E3", "Δ5")
+  "§508: charging_system_error=1 (B0.0) and / or ev_supply_equipment_malfunction=1 (B0.1)\n§50A: matching fault bit (B1 / B2)   -> state E3", "Δ5")
 n("CAC", "dec", "DEC", "if (AC voltage\ndropped)")
 n("C205", "dec", "DEC", "AC dropped\nbelow 205 V?", "?e")
-n("ADER", "box", "IOT", "Derate the charger DC output\n§508 AvailDCCurrent (B4-5) ↓ · 509 AvailPower (B1) ↓")
+n("ADER", "box", "IOT", "Derate the charger DC output\n§508 available_dc_output_current (B4-5) ↓ · 509 available_dc_output_power (B1) ↓")
 n("C180", "dec", "DEC", "AC dropped\nbelow 180 V?", "?e")
-n("ACUT", "box", "IOT", "Cut off charging  [F2 / E103]\n§50A ACInputUnderVoltage=1 (B2.3) · 508 Malfunction=1 (B0.1)")
-n("CCV", "dec", "DEC", "if (EV request\nfor CV)\n502 B0.0 = 1", "?d")
-n("ACV", "box", "IOT", "Enable charger CV mode\nEV charging stop = 0\n§510: Vctrl = 1 (B0.1)   500: Stop = 0 (B1.3)")
-n("CKEY", "dec", "DEC", "if (Key ON /\nEV stop)\n500 B1.3 = 1")
+n("ACUT", "box", "IOT", "Cut off charging  [F2 / E103]\n§50A ac_under_voltage=1 (B2.3) · 508 ev_supply_equipment_malfunction=1 (B0.1)")
+n("CCV", "dec", "DEC", "if (EV request\nfor CV)\nev_voltage_control_\noption = 1 (502)", "?d")
+n("ACV", "box", "IOT", "Enable charger CV mode\nEV charging stop = 0\n§510: se_voltage_control_option = 1 (B0.1)   500: ev_charging_stop_control = 0 (B1.3)")
+n("CKEY", "dec", "DEC", "if (Key ON /\nEV stop)\nev_charging_stop_\ncontrol = 1 (500)")
 n("K1", "box", "EV", "Target user turns key ON\nEV sets Stop Control = 1 (ID 500)\nEV charge ramp-down 200 A/s\n"
-  "§500: Stop=1 (B1.3) · ReqDCCurrent -> 0 · Enabled=0 (B1.0)\n§508: Stop=1 (B1.0) · Stat=0 (B1.1) · Rdy=0 (B1.3)\n"
-  "§optional: 500 CommToggle=1 (B1.5) before the EV stops CAN", "?h")
+  "§500: ev_charging_stop_control=1 (B1.3) · requested_dc_output_current -> 0 · ev_charging_enabled=0 (B1.0)\n"
+  "§508: ev_supply_equipment_stop_control=1 (B1.0) · ev_supply_equipment_status=0 (B1.1) · ev_supply_equipment_ready=0 (B1.3)\n"
+  "§optional: 500 digital_communication_toggle=1 (B1.5) before the EV stops CAN", "?h")
 n("K2", "dec", "DEC", "if (user action\n== Key OFF)")
-n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-authentication\n§508 Auth stays 010 · EVSE keeps transmitting", "Δ4")
-n("K4", "dec", "DEC", "if (EV CAN back\nin bus?)\n500 received")
-n("K5", "dec", "DEC", "Same VIN as the\npaused session?\n588-58A", "Δ4")
+n("K3", "box", "EV", "Key OFF\nresume POST-AUTH (state B1)\nsession kept, no re-authentication\n§508 ev_authentication_status stays 010 · EVSE keeps transmitting", "Δ4")
+n("K4", "dec", "DEC", "if (EV CAN back\nin bus?)\n500 ev_param_1\nreceived")
+n("K5", "dec", "DEC", "Same VIN as the\npaused session?\nev_vin_wmi / vds / vis", "Δ4")
 n("KEND", "ell", "END", "Resume window expired (TBC):\nsession closed, record saved\n-> idle", "Δ4")
-n("CEND", "dec", "DEC", "if (End charge triggered)\n100 % SoC (501 B1) / EV stop\nor < 1 A at 60 V for 1 min")
-n("E1A", "box", "EVSE", "Charge ramps down current (min rate 100 A/s)  [state D4]\n§508: Stop=1 (B1.0) · AvailDCCurrent -> 0 (B4-5)", "Δ3")
-n("E1B", "box", "EVSE", "END CHARGING SESSION\nopen element (state D4), EVSE status = 0\n§508: Stat=0 (B1.1) · Rdy=0 (B1.3)", "Δ3")
+n("CEND", "dec", "DEC", "if (End charge triggered)\nbattery_soc = 100 % / EV stop\nor < 1 A at 60 V for 1 min")
+n("E1A", "box", "EVSE", "Charge ramps down current (min rate 100 A/s)  [state D4]\n§508: ev_supply_equipment_stop_control=1 (B1.0) · available_dc_output_current -> 0 (B4-5)", "Δ3")
+n("E1B", "box", "EVSE", "END CHARGING SESSION\nopen element (state D4), EVSE status = 0\n§508: ev_supply_equipment_status=0 (B1.1) · ev_supply_equipment_ready=0 (B1.3)", "Δ3")
 n("E1C", "box", "EVSE", "Charge complete - connector stays latched  [state E1]\n"
-  "§508: Dis=1 (B1.5) · UnlockReq=0 (B1.7): the charger never asks to unlock\n"
-  "§50A: SafeToUnlatch=1 (B0.2) once I < 1 A and V <= 60 V\nsession record closed (kWh final) · standby frames continue", "Δ3 Δ6")
+  "§508: evse_charging_disable=1 (B1.5) · request_to_unlock_latch=0 (B1.7): the charger never asks to unlock\n"
+  "§50A: safe_to_unlatch_connector=1 (B0.2) once I < 1 A and V <= 60 V\nsession record closed (kWh final) · standby frames continue", "Δ3 Δ6")
 n("KON", "dec", "DEC", "Key ON?\n(user, at the\nscooter)", "Δ6")
-n("E1D", "box", "EV", "Scooter unlatches (it drives the latch)\n§503: Latch = 0 (B0.1) · 500: Enabled = 0 (B1.0)\nuser unplugs -> EV CAN stops", "Δ6")
+n("E1D", "box", "EV", "Scooter unlatches (it drives the latch)\n§503: ev_connector_latch_status = 0 (B0.1) · 500: ev_charging_enabled = 0 (B1.0)\nuser unplugs -> EV CAN stops", "Δ6")
 n("ENDN", "ell", "END", "System returns to\nLOCKED CHARGER STATE (IDLE)\n(break loop; standby frames continue)")
 n("WAIT", "box", "DEC", "Wait 50 ms (yield)")
 
@@ -130,69 +143,78 @@ CHANGES = [
            "the pause ends after a resume window (TBC). Resume re-enters at 2.1 latching, then permission, safety check and start, "
            "without re-authentication (as on your State Machine page)."),
     ("Δ6", "After a full charge the connector stays latched until the user turns the key ON: the charger only allows unlatching "
-           "(50A B0.2 = 1) and never requests it (508 B1.7 = 0); the scooter unlatches at key ON. Key ON while still charging = pause (Δ4)."),
+           "(safe_to_unlatch_connector = 1) and never requests it (request_to_unlock_latch = 0); the scooter unlatches at key ON. Key ON while still charging = pause (Δ4)."),
     ("Δ5", "Added fault check in the loop: without CP or PP sense a connector pull is only seen as a current collapse. "
            "CAN loss counts only while charging, so the key-ON pause is not an error."),
 ]
 CHECKS = [
-    ("?a", "Standby values: the public LECCS V2 reference trace starts with Incompatible = 1 (cleared when the handshake passes) "
-           "and Charging disable = 0 (set only after the stop). Your flow has Incomp = 0, Dis = 1."),
-    ("?b", "Compatibility fail sets Auth = 001; in V2, 001 means authentication failed. Incompatible = 1 alone may be enough."),
+    ("?a", "Standby values: the public LECCS V2 reference trace starts with ev_incompatibility = 1 (cleared when the handshake passes) "
+           "and evse_charging_disable = 0 (set only after the stop). Your flow has ev_incompatibility = 0, evse_charging_disable = 1."),
+    ("?b", "Compatibility fail sets ev_authentication_status = 001; in V2, 001 means authentication failed. ev_incompatibility = 1 alone may be enough."),
     ("?c", "58.4 V no-load suits a 16-cell LFP pack only; the V900 Rev B documents assume a short-circuit (R3) and insulation test. "
            "Which does the 750 W hardware do?"),
-    ("?d", "'EV request for CV' mapped to the draft's EV voltage-control option 502 B0.0 = 1; the EVSE answers in 510 B0.1. Confirm the scooter uses this bit."),
+    ("?d", "'EV request for CV' mapped to ev_voltage_control_option = 1 (502 B0.0); the EVSE answers with se_voltage_control_option (510 B0.1). Confirm the scooter uses this bit."),
     ("?e", "AC limits 205 / 180 V; the V900 documents use 207 / 176 V (1 s) and 276 V over-voltage."),
     ("?g", "EVSE transmitting with nothing plugged in: no other node ACKs its frames, so the CAN controller goes error-passive and "
            "keeps retransmitting. Use one-shot mode (no auto-retransmit) in standby, or accept error-passive; it recovers when the scooter connects."),
-    ("?h", "Key ON: the draft has 'digital communication toggle' (500 B1.5 EV, 508 B1.6 EVSE) to request a planned CAN stop. "
+    ("?h", "Key ON: the draft has digital_communication_toggle (500 B1.5 EV, 508 B1.6 EVSE) to request a planned CAN stop. "
            "Should the scooter set it before it stops CAN at key ON?"),
-    ("?i", "'Unlatch=1' in your 508 list: 508 has only ReqUnlockLatch (B1.7). 'Safe to unlatch' is 50A B0.2, so it is mapped there."),
+    ("?i", "'Unlatch=1' in your 508 list: 508 has only request_to_unlock_latch (B1.7). safe_to_unlatch_connector is 50A B0.2, so it is mapped there."),
 ]
 OPEN = []
 
-FRAMES = ("CAN frames - Draft IS 17017-31 V2 Annex FF (500 kbit/s, 11-bit IDs, Intel byte order, 100 ms unless noted)",
-          ["ID", "From", "Content used in this flow (byte.bit)"], [
-    ("500", "EV", "B0.0-5 EV error flags · B1.0 charging enabled · B1.2 position · B1.3 stop control · B1.5 comm toggle · B2-3 I request (0.1 A) · B4-5 V target · B6-7 V limit"),
-    ("501", "EV", "B0 protocol (1 = V2) · B1 SoC % · B2-3 max charging time · B4-5 estimated time"),
-    ("502", "EV", "B0.0 voltage-control option (CV request)"),
-    ("503", "EV", "B0.0 requested mode (1 = DC) · B0.1 latch status · B0.2 charging error · B0.3 AC voltage error · B0.4 OBC error"),
-    ("504", "EV", "AC / OBC limits (AC only, not used)"),
-    ("505", "EV", "B0-1 BMS battery voltage · B2-3 BMS charging current"),
-    ("508", "EVSE", "B0.0 sys error · B0.1 malfunction · B0.2 incompatible · B0.3 wait auth · B0.4-6 auth status · B1.0 stop · B1.1 status · B1.3 ready · "
-                    "B1.5 disable · B1.6 comm toggle · B1.7 unlock request · B2-3 rated V · B4-5 available I · B6-7 confirmed V limit"),
-    ("509", "EVSE", "B0 protocol · B1 available power (50 W/bit, 15 = 750 W) · B2-3 output V · B4-5 output I · B6-7 remaining time"),
-    ("50A", "EVSE", "B0.0 AC capable · B0.1 DC capable · B0.2 safe to unlatch · B0.3 mode (0 = DC) · B1.0-6 and B2.0-4 fault bits (fault table)"),
-    ("50B", "EVSE", "AC output data (AC only, not used)"),
-    ("510", "EVSE", "B0.1 voltage-control option (CV answer)"),
-    ("580-583", "EV", "EV ID and protocol ID, ASCII"),
-    ("584-587", "EVSE", "EVSE ID and protocol ID, ASCII, every 1000 ms"),
-    ("588-58A", "EV", "VIN, 17 ASCII characters (588 B0-2, 589 B0-5, 58A B0-7)"),
+FRAMES = ("CAN frames - Draft IS 17017-31 V2 Annex FF (500 kbit/s, 11-bit IDs, Intel byte order, 100 ms unless noted); names as in the LECCS repo DBC IS_17017_31_Updated.dbc",
+          ["ID / message", "From", "Signals (byte.bit)"], [
+    ("500 ev_param_1", "EV", "B0.0-5 energy_transfer_system_error, battery_overvoltage, battery_undervoltage, battery_current_deviation_error, high_battery_temperature, "
+                             "battery_voltage_deviation_error · B1.0 ev_charging_enabled · B1.2 ev_charging_position · B1.3 ev_charging_stop_control · "
+                             "B1.4 wait_request_to_delay_energy_transfer (V1) · B1.5 digital_communication_toggle · B2-3 requested_dc_output_current (0.1 A) · "
+                             "B4-5 dc_output_voltage_target_parameter · B6-7 dc_output_voltage_limit_parameter"),
+    ("501 ev_param_2", "EV", "B0 control_protocol_number (1 = V2) · B1 battery_soc (%) · B2-3 maximum_charging_time · B4-5 estimated_charging_time"),
+    ("502 ev_param_3", "EV", "B0.0 ev_voltage_control_option (CV request)"),
+    ("503 ev_param_4", "EV", "B0.0 requested_charging_mode (1 = DC) · B0.1 ev_connector_latch_status · B0.2 ev_charging_error · B0.3 ac_voltage_error · "
+                             "B0.4 ev_on_board_charger_error"),
+    ("504 ev_param_5", "EV", "AC / OBC limits (AC only, not used)"),
+    ("505 ev_param_6", "EV", "B0-1 battery_voltage · B2-3 battery_current"),
+    ("508 se_param_1", "EVSE", "B0.0 charging_system_error · B0.1 ev_supply_equipment_malfunction · B0.2 ev_incompatibility · B0.3 wait_for_authentication · "
+                               "B0.4-6 ev_authentication_status · B1.0 ev_supply_equipment_stop_control · B1.1 ev_supply_equipment_status · "
+                               "B1.3 ev_supply_equipment_ready · B1.4 waiting_state_before_charging_start (V1) · B1.5 evse_charging_disable · "
+                               "B1.6 digital_communication_toggle · B1.7 request_to_unlock_latch · B2-3 rated_dc_output_voltage · "
+                               "B4-5 available_dc_output_current · B6-7 confirmed_dc_output_voltage_limit"),
+    ("509 se_param_2", "EVSE", "B0 control_protocol_number · B1 available_dc_output_power (50 W/bit, 15 = 750 W) · B2-3 dc_output_voltage · "
+                               "B4-5 dc_output_current · B6-7 remaining_charging_time"),
+    ("50A se_param_4", "EVSE", "B0.0 ac_charging_capability · B0.1 dc_charging_capability · B0.2 safe_to_unlatch_connector · B0.3 charging_mode (0 = DC) · "
+                               "B1.0-6 and B2.0-4 fault bits (fault table)"),
+    ("50B se_param_5", "EVSE", "AC output data (AC only, not used)"),
+    ("510 se_param_3", "EVSE", "B0.1 se_voltage_control_option (CV answer)"),
+    ("580-583 ev_id_low, ev_id_high, ev_protocol_id_low, ev_protocol_id_high", "EV", "EV ID and protocol ID, ASCII (one text signal per frame)"),
+    ("584-587 se_id_low, se_id_high, se_protocol_id_low, se_protocol_id_high", "EVSE", "EVSE ID and protocol ID, ASCII, every 1000 ms"),
+    ("588-58A ev_vin_wmi, ev_vin_vds, ev_vin_vis", "EV", "VIN, 17 ASCII characters (588 B0-2, 589 B0-5, 58A B0-7)"),
 ])
 FAULTS = ("Fault management - faults mapped to the draft's CAN flags (codes from the V2 / V900 documents)",
           ["#", "Fault", "Detected by / threshold", "CAN flags set", "Reaction", "Then"], [
-    ("F1", "AC over-voltage", "> 276 V for 1 s (V900 docs)", "50A B2.2 · 508 B0.1", "error ramp >= 200 A/s (E101)", "E3, retry when mains OK"),
-    ("F2", "AC under-voltage", "your flow: derate < 205 V, cut off < 180 V", "50A B2.3 · 508 B0.1", "cut off (E103)", "your flow: continue loop"),
-    ("F3", "AC input over-current", "input current limit", "50A B2.1 · 508 B0.1", "error ramp", "E3"),
-    ("F4", "MCB / RCD trip", "supply lost", "50A B2.0 (if still powered)", "output off", "restart at power ON"),
-    ("F5", "Earth fault / PE missing", "PE check (TBC-29, not in hardware)", "50A B2.4 · 508 B0.1", "do not start / stop", "E3"),
-    ("F6", "DC over-voltage", "> confirmed EV limit (508 B6-7)", "50A B1.2 · 508 B0.0", "error ramp (E204)", "E3"),
-    ("F7", "DC absolute over-voltage", "> 150 V", "50A B1.2 · 508 B0.0", "emergency <= 30 ms (E205)", "E3"),
-    ("F8", "DC over-current", "> request + margin", "50A B1.1 · 508 B0.0", "error ramp", "E3"),
-    ("F9", "DC under-voltage", "output below battery V", "50A B1.3 · 508 B0.0", "error ramp", "E3"),
-    ("F10", "Rectifier overload", "module limit", "50A B1.0 · 508 B0.1", "derate, then stop", "E3 if persists"),
-    ("F11", "Over-temperature", "charger temp > threshold", "50A B1.4 · 508 B0.1", "your flow: do not start, wait 1 s (E401)", "standby"),
-    ("F12", "CAN lost while charging", "no EV frame 1 s, current > 0", "50A B1.5 · 508 B0.0", "error ramp (E304)", "E3 (not in key-ON pause)"),
-    ("F13", "EV error", "500 B0.0-5 or 503 B0.2-4 = 1", "508 B0.0", "error ramp (E307)", "E3"),
-    ("F14", "Handshake timeout", "no valid handshake in 6 s", "508 B0.0", "never energised (E305)", "standby"),
-    ("F15", "EV incompatible", "protocol / mode / V limit", "508 B0.2 = 1", "never energised (E306)", "standby"),
-    ("F16", "Authentication failed", "not done in 60 s", "508 B0.4-6 = 001", "never energised (I603)", "standby"),
-    ("F17", "Latch not reported", "503 B0.1 not 1 in 5 s", "508 B0.0", "never energised", "standby"),
-    ("F18", "Short-circuit check failed", "2.2 safety check", "50A B1.6 · 508 B0.0", "output off (E207)", "retry < 3, then failed"),
-    ("F19", "Insulation check failed", "2.2 safety check", "508 B0.0 + B0.1", "output off (E208)", "retry < 3, then failed"),
-    ("F20", "EV in wrong position", "500 B1.2 = 1", "-", "do not start", "wait"),
-    ("F21", "Current collapse / pull under load", "I < 10 % of setpoint for 5 ms", "508 B0.0", "emergency <= 30 ms (E308)", "E3"),
-    ("F22", "Latch opened under load", "503 B0.1 = 0 while charging", "508 B0.0", "emergency <= 30 ms", "E3"),
-    ("F23", "Stop from app / charger", "IoT command", "508 B1.0 = 1", "normal ramp >= 100 A/s (I601)", "E1, unlatch"),
+    ("F1", "AC over-voltage", "> 276 V for 1 s (V900 docs)", "50A ac_over_voltage · 508 ev_supply_equipment_malfunction", "error ramp >= 200 A/s (E101)", "E3, retry when mains OK"),
+    ("F2", "AC under-voltage", "your flow: derate < 205 V, cut off < 180 V", "50A ac_under_voltage · 508 ev_supply_equipment_malfunction", "cut off (E103)", "your flow: continue loop"),
+    ("F3", "AC input over-current", "input current limit", "50A ac_over_current · 508 ev_supply_equipment_malfunction", "error ramp", "E3"),
+    ("F4", "MCB / RCD trip", "supply lost", "50A mcb_error (if still powered)", "output off", "restart at power ON"),
+    ("F5", "Earth fault / PE missing", "PE check (TBC-29, not in hardware)", "50A earth_fault · 508 ev_supply_equipment_malfunction", "do not start / stop", "E3"),
+    ("F6", "DC over-voltage", "> 508 confirmed_dc_output_voltage_limit", "50A dc_over_voltage · 508 charging_system_error", "error ramp (E204)", "E3"),
+    ("F7", "DC absolute over-voltage", "> 150 V", "50A dc_over_voltage · 508 charging_system_error", "emergency <= 30 ms (E205)", "E3"),
+    ("F8", "DC over-current", "> request + margin", "50A dc_over_current · 508 charging_system_error", "error ramp", "E3"),
+    ("F9", "DC under-voltage", "output below battery V", "50A dc_under_voltage · 508 charging_system_error", "error ramp", "E3"),
+    ("F10", "Rectifier overload", "module limit", "50A rectifier_overload_alarm · 508 ev_supply_equipment_malfunction", "derate, then stop", "E3 if persists"),
+    ("F11", "Over-temperature", "charger temp > threshold", "50A over_temperature · 508 ev_supply_equipment_malfunction", "your flow: do not start, wait 1 s (E401)", "standby"),
+    ("F12", "CAN lost while charging", "no EV frame 1 s, current > 0", "50A can_comm_fail · 508 charging_system_error", "error ramp (E304)", "E3 (not in key-ON pause)"),
+    ("F13", "EV error", "500 error flags (B0.0-5) or 503 ev_charging_error / ac_voltage_error / ev_on_board_charger_error = 1", "508 charging_system_error", "error ramp (E307)", "E3"),
+    ("F14", "Handshake timeout", "no valid handshake in 6 s", "508 charging_system_error", "never energised (E305)", "standby"),
+    ("F15", "EV incompatible", "protocol / mode / V limit", "508 ev_incompatibility = 1", "never energised (E306)", "standby"),
+    ("F16", "Authentication failed", "not done in 60 s", "508 ev_authentication_status = 001", "never energised (I603)", "standby"),
+    ("F17", "Latch not reported", "503 ev_connector_latch_status not 1 in 5 s", "508 charging_system_error", "never energised", "standby"),
+    ("F18", "Short-circuit check failed", "2.2 safety check", "50A short_circuit_detected · 508 charging_system_error", "output off (E207)", "retry < 3, then failed"),
+    ("F19", "Insulation check failed", "2.2 safety check", "508 charging_system_error + ev_supply_equipment_malfunction", "output off (E208)", "retry < 3, then failed"),
+    ("F20", "EV in wrong position", "500 ev_charging_position = 1", "-", "do not start", "wait"),
+    ("F21", "Current collapse / pull under load", "I < 10 % of setpoint for 5 ms", "508 charging_system_error", "emergency <= 30 ms (E308)", "E3"),
+    ("F22", "Latch opened under load", "503 ev_connector_latch_status = 0 while charging", "508 charging_system_error", "emergency <= 30 ms", "E3"),
+    ("F23", "Stop from app / charger", "IoT command", "508 ev_supply_equipment_stop_control = 1", "normal ramp >= 100 A/s (I601)", "E1, unlatch"),
 ])
 TIMING = ("Timing - draft Annex EE values as used in the V2 documents, and your flow",
           ["Item", "Value"], [
@@ -220,8 +242,18 @@ def lab(t):  # graphviz HTML-safe label with line breaks
     return "<" + "<br/>".join(_ln(x) for x in t.split("\n")) + ">"
 
 
+def _wrap(s, n=100):
+    """Break long panel text at ' · ' or ', ' so the tables stay readable (DBC names are long)."""
+    if len(s) <= n: return [s]
+    out, cur = [], ""
+    for part in s.replace(", ", ",\u0000").replace(" · ", " ·\u0000").split("\u0000"):
+        if cur and len(cur) + len(part) + 1 > n: out.append(cur.rstrip()); cur = ""
+        cur += part + " "
+    return out + [cur.rstrip()]
+
+
 def _cell(s, bold=False, bg=None, mono=False):
-    v = escape(s)
+    v = '<br align="left"/>'.join(escape(x) for x in _wrap(s, 100 if mono else 60))
     if mono: v = f'<font face="Liberation Mono" point-size="8">{v}</font>'
     if bold: v = f"<b>{v}</b>"
     return f'<td align="left" valign="top"{(" bgcolor=" + chr(34) + bg + chr(34)) if bg else ""}>{v}</td>'

@@ -3,7 +3,8 @@
 This package is the CANoe simulation for the **V900**. The V900 is the T7-D09 900 W DC-only charger built **without a control pilot (CP)** and, from Rev B, **without PP sensing in the charger**. The charger knows a scooter is there only when the scooter starts talking on CAN. The CP removal is deviation D-01 from IS 17017-31; the change impact analysis is V900-CIA-001 Rev B.
 
 - **Protocol basis:** unchanged. Draft IS 17017-31 Version 2 (Jul-30 draft), Annex EE (DC sequence) and Annex FF (CAN), from github.com/chargeforbharat/LECCS.
-- **CAN database:** the frames and signals are identical to the T7-D09 DBC (22 frames, 150 signals; checked with cantools). CP and PP are not CAN signals, so nothing on the bus changes.
+- **CAN database:** same frames, bit positions, scaling and cycle times as the T7-D09 DBC (22 frames; checked with cantools). CP and PP are not CAN signals, so nothing on the bus changes.
+- **Names (Dec 2026):** message and signal names follow the LECCS repo DBC `IS_17017_31_Updated.dbc` (for example `se_param_1`, `ev_supply_equipment_ready`, `available_dc_output_current`). ID, protocol ID and VIN frames carry one text signal each (`ev_vin_wmi` and so on), and two V1 signals of the original `IS_17017-31.dbc` are kept at byte 1 bit 4 (`wait_request_to_delay_energy_transfer` in 500H, `waiting_state_before_charging_start` in 508H, always 0 in the model). `digital_communication_toggle` and `control_protocol_number` exist in two messages, so CAPL uses them only through a message (`m508.digital_communication_toggle`). The mapping from the earlier names is in `tools/leccs_names.py`. The ASC traces are unchanged byte for byte.
 - **What changes:** how the charger detects, permits and stops. The simulation control DBC also changes.
 
 ## What is different from the T7-D09 package
@@ -30,7 +31,7 @@ The sources are generated from the T7-D09 package by `tools/make_v900_can.py`. E
 
 | Folder / file | What it is |
 |---|---|
-| `dbc/LECCS_IS17017-31_V2_V900.dbc` | Protocol database. Frames and signals are the same as the T7-D09 DBC; only names and comments say V900. |
+| `dbc/LECCS_IS17017-31_V2_V900.dbc` | Protocol database. Frame layout as in the T7-D09 DBC; message and signal names as in the LECCS repo DBC `IS_17017_31_Updated.dbc`. |
 | `dbc/V900_SimControl.dbc` | Simulation controls and outputs as environment variables (no frames). |
 | `capl/EVSE_V900.can` | Charger node: CAN-only detection, current-collapse emergency through a modelled hardware path, 1.2 s CAN-silence end of session, Annex EE state machine, VIN authentication, short-circuit test, 900 W / 20 A power stage with derating. |
 | `capl/EV_Scooter_V900.can` | Scooter node. It starts CAN on its own PP detection and opens its contactor within 20 ms of losing PP. Pack model, BMS CC/CV, latch and contactor sequence. Fault 4 opens the contactor under load; fault 5 is a standard EV that waits for CP. |
@@ -52,7 +53,7 @@ The steps are the same as for the T7-D09 package. Only the file names change.
 4. **Choose the bus mode.** Use **Simulated Bus**, or one VN channel in loopback.
 5. **Compile all nodes.**
 6. **Run it.** Start the measurement, click into the **Write** window, press **h** for the keys, then **p** to plug in.
-7. **Graphics (recommended).** Add `SE_DCOutputCurrent`, `EV_ReqDCCurrent`, `EnvEVSE_State`, `EnvEVSE_ErrorCode` and `EnvEV_Contactor`.
+7. **Graphics (recommended).** Add `dc_output_current`, `requested_dc_output_current`, `EnvEVSE_State`, `EnvEVSE_ErrorCode` and `EnvEV_Contactor`.
 8. **Automated tests.** In **Test Setup**, insert a **CAPL Test Module** with `capl\V900_TestModule.can`, compile, start the measurement and run the module. Keep both simulation nodes active, and don't press keys during the run.
 
 ## Controls
@@ -81,7 +82,7 @@ Try these in order: **p** (normal session), then **e** ×4 during charging (cont
 
 ## What was checked here
 
-- **DBC:** the protocol DBC loads in strict mode. Its frames and signals compare equal to the T7-D09 DBC field by field (ID, length, cycle, senders, start bit, length, byte order, sign, scale, offset, range, unit, value table).
+- **DBC:** the protocol DBC loads in strict mode. Every signal keeps the T7-D09 start bit, length, byte order, sign, scale, offset and unit under its LECCS name, and the names match `IS_17017_31_Updated.dbc` except the four repo errors that are corrected (587H signal name, the two 504H signals copied into 505H, the unit of `battery_current`).
 - **Logic:** the reference model runs 12 scenarios with 173 checks; **0 failed**. The T7-D09 checks still pass, and these were added:
   - the charger transmits nothing before the first EV frame;
   - unplug under load: 0 A at +20 ms, E308 at +28 ms (limit 30 ms), state A about 1.2 s after the last EV frame;

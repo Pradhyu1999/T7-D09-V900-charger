@@ -63,42 +63,42 @@ def check(name, frames, log, env):
             d = [b - a for a, b in zip(t, t[1:])]
             gaps = [x for x in d if x > 150]
             ok(all(95 <= x <= 105 for x in d if x <= 150), f"{fid:03X}H cycle 100 ms (min {min(d)} ms, max {max(x for x in d if x <= 150)} ms; {len(gaps)} gaps = TX stopped)")
-    st = sig.get("SE_Status", []); rd = sig.get("SE_Ready", [])
-    tStat = first(sig, "SE_Status", 1); tReady = first(sig, "SE_Ready", 1); tEn = first(sig, "EV_ChargingEnabled", 1)
+    st = sig.get("ev_supply_equipment_status", []); rd = sig.get("ev_supply_equipment_ready", [])
+    tStat = first(sig, "ev_supply_equipment_status", 1); tReady = first(sig, "ev_supply_equipment_ready", 1); tEn = first(sig, "ev_charging_enabled", 1)
     if tStat:
         ok(tReady is not None and tReady <= tStat, "Ready set before energy transfer status")
         ok(tEn is not None and tReady - tEn >= M.T_SCT, f"Short-circuit test >= 2 s between EV enable and Ready ({(tReady - tEn) / 1000:.2f} s)")
     imax = max((r["i"] for r in log), default=0); pmax = max((r["p"] for r in log), default=0)
     ok(imax <= M.I_RATED + 0.05, f"Output current <= 20.0 A (max {imax:.2f} A)")
     ok(all(r["p"] <= r["pmax"] + 2.0 for r in log), f"Output power <= available power limit (max {pmax:.0f} W)")
-    adv = [t for t, v in sig.get("SE_AvailDCCurrent", [])]
+    adv = [t for t, v in sig.get("available_dc_output_current", [])]
     tch = [t for t in adv if tStat and t > tStat]
     ok(all(b - a >= M.T_ADV_MIN for a, b in zip(tch, tch[1:])), f"Available current changed at most once per 20 s during transfer ({len(tch)} changes)")
     # unlatch only when safe
-    tUnl = [t for t, v in sig.get("EV_ConnectorLatchStatus", []) if v == 0 and t > 0]
-    tLat = first(sig, "EV_ConnectorLatchStatus", 1)
+    tUnl = [t for t, v in sig.get("ev_connector_latch_status", []) if v == 0 and t > 0]
+    tLat = first(sig, "ev_connector_latch_status", 1)
     if tLat:
         for tu in tUnl:
             if tu > tLat:
-                safe = [v for t, v in sig["SE_SafeToUnlatch"] if t <= tu][-1]
+                safe = [v for t, v in sig["safe_to_unlatch_connector"] if t <= tu][-1]
                 ok(safe == 1 or name.startswith("S9"), f"Scooter unlatched at {tu / 1000:.2f} s with SafeToUnlatch = {safe}")
     # scenario specific
-    auth = sig.get("SE_EVAuthStatus", [])
+    auth = sig.get("ev_authentication_status", [])
     if name.startswith("S1_"):
-        tS = first(sig, "SE_EVAuthStatus", 2)
+        tS = first(sig, "ev_authentication_status", 2)
         ok(tS is not None and tS < 3000, f"Paired VIN authenticated at {tS / 1000:.2f} s")
         ok(tStat is not None, f"Energy transfer started at {tStat / 1000:.2f} s")
-        tStop = first(sig, "EV_ChargingStopControl", 1)
+        tStop = first(sig, "ev_charging_stop_control", 1)
         ok(tStop is not None and log[-1]["st"] == M.DSAFE, f"Charge completed: scooter stop at {tStop / 1000:.1f} s, final state {M.STATE_NAME[log[-1]['st']]}, SoC {log[-1]['soc']:.1f} %")
         vin_last = ts[0x58A][-1]
         ok(vin_last <= tS + 200, f"VIN frames stop after authentication (last 58AH at {vin_last / 1000:.2f} s)")
     if name.startswith("S2"):
-        tS = first(sig, "SE_EVAuthStatus", 2)
+        tS = first(sig, "ev_authentication_status", 2)
         ok(tS is not None and 15500 <= tS <= 16200, f"Authentication success after owner approval at {tS / 1000:.2f} s")
-        ok(first(sig, "SE_EVAuthStatus", 3) is not None, "Status In_Progress while waiting for approval")
+        ok(first(sig, "ev_authentication_status", 3) is not None, "Status In_Progress while waiting for approval")
         ok(tStat is not None, "Energy transfer started after approval")
     if name.startswith("S3"):
-        tA = first(sig, "SE_EVAuthStatus", 3); tF = first(sig, "SE_EVAuthStatus", 1)
+        tA = first(sig, "ev_authentication_status", 3); tF = first(sig, "ev_authentication_status", 1)
         ok(tF is not None and tA is not None, f"Authentication failed at {tF / 1000:.2f} s")
         tAuthEntry = min(t for t, r in [(r["t"] * 1000, r) for r in log] if r["st"] == M.AUTH)
         ok(tF is not None and 59900 <= tF - tAuthEntry <= 60300, f"Failure {(tF - tAuthEntry) / 1000:.2f} s after authentication started (60 s)")
@@ -106,22 +106,22 @@ def check(name, frames, log, env):
         ok(tStat is None and imax == 0, "No energy transfer")
     if name.startswith("S4"):
         tLast = max(t for t in ts[0x500] if t <= 30000)
-        tErr = first(sig, "SE_CANCommFail", 1)
+        tErr = first(sig, "can_comm_fail", 1)
         tI0 = next((r["t"] * 1000 for r in log if r["t"] * 1000 > 30000 and r["i"] == 0), None)
         ok(tErr is not None and 1000 <= tErr - tLast <= 1200, f"CAN timeout flagged {(tErr - tLast) / 1000:.2f} s after last 500H")
         ok(tI0 is not None and tI0 - tLast <= 1300, f"Output current 0 A {(tI0 - tLast) / 1000:.2f} s after last 500H")
         ok(env["EnvEVSE_ErrorCode"] == 304, f"Error code {env['EnvEVSE_ErrorCode']}")
     if name.startswith("S5"):
-        pa = [v for t, v in sig.get("SE_AvailDCPower", [])]
+        pa = [v for t, v in sig.get("available_dc_output_power", [])]
         ok(min(pa) < 900, f"Advertised power reduced (min {min(pa)} W)")
-        ok(len(tch) >= 1, f"Available current re-advertised during transfer: {[ (round(t / 1000, 1), v) for t, v in sig['SE_AvailDCCurrent'] if t > tStat]}")
+        ok(len(tch) >= 1, f"Available current re-advertised during transfer: {[ (round(t / 1000, 1), v) for t, v in sig['available_dc_output_current'] if t > tStat]}")
     if name.startswith("S6"):
-        ok(first(sig, "SE_WaitForAuth", 1) is None, "WaitForAuth = 0 (skip authentication)")
-        ok(first(sig, "SE_StopControl", 1) is not None and env["EnvEVSE_ErrorCode"] == 601, "Charger-initiated normal stop (I601)")
+        ok(first(sig, "wait_for_authentication", 1) is None, "WaitForAuth = 0 (skip authentication)")
+        ok(first(sig, "ev_supply_equipment_stop_control", 1) is not None and env["EnvEVSE_ErrorCode"] == 601, "Charger-initiated normal stop (I601)")
     if name.startswith("S7"):
-        ok(first(sig, "SE_EVIncompatibility", 0) is None and env["EnvEVSE_ErrorCode"] == 306 and tStat is None, "Incompatible kept, E306, no energy transfer")
+        ok(first(sig, "ev_incompatibility", 0) is None and env["EnvEVSE_ErrorCode"] == 306 and tStat is None, "Incompatible kept, E306, no energy transfer")
     if name.startswith("S8"):
-        ok(first(sig, "SE_ShortCircuitFail", 1) is not None and env["EnvEVSE_ErrorCode"] == 207 and tStat is None, "Short-circuit failure flagged, E207, no energy transfer")
+        ok(first(sig, "short_circuit_detected", 1) is not None and env["EnvEVSE_ErrorCode"] == 207 and tStat is None, "Short-circuit failure flagged, E207, no energy transfer")
     ev = env["_events"]
     def ev_first(after, cond):
         return next((x["t"] for x in ev if x["t"] >= after and cond(x)), None)
@@ -141,7 +141,7 @@ def check(name, frames, log, env):
         tF = 30000
         tE = ev_first(tF, lambda x: x["err"] == 308)
         ok(tE is not None and tE - tF <= 30, f"Current collapse: emergency E308 {tE - tF} ms after the contactor opened (limit 30 ms)")
-        ok(first(sig, "SE_ChargingSysError", 1, tF) is not None and log[-1]["st"] in (M.ESTOP, M.EHOLD), f"508H ChargingSysError set; final state {M.STATE_NAME[log[-1]['st']]}")
+        ok(first(sig, "charging_system_error", 1, tF) is not None and log[-1]["st"] in (M.ESTOP, M.EHOLD), f"508H ChargingSysError set; final state {M.STATE_NAME[log[-1]['st']]}")
     if name.startswith("S12"):
         ok(0x500 not in ts and 0x508 not in ts and tStat is None and imax == 0 and all(r["st"] == M.A for r in log),
            "EV never sends, charger stays silent in A for 9 s, never energised (SAF-009)")

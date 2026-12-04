@@ -38,8 +38,10 @@ for f in sys.argv[3:]:
         if h not in sigs: err(f"on message {h} not in DBC"); continue
         for s in re.findall(r"this\.(\w+)", body):
             if s not in ("time", "byte") and s not in sigs[h]: err(f"this.{s} not in {h}")
+    dup = {s for s in allsig if sum(s in v for v in sigs.values()) > 1}
     for s in re.findall(r"\$(\w+)", code_ns):
         if s not in allsig: err(f"${s} not a signal")
+        elif s in dup: err(f"${s} is in more than one message: qualify it with the message")
     for e in re.findall(r"(?:getValue|putValue)\((\w+)", code_ns):
         if e not in envs: err(f"env var {e} not in control DBC")
     # declared identifiers: globals + function params + locals

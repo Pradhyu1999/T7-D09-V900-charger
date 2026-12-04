@@ -53,6 +53,11 @@ def ocv(p, soc):
             x0, y0 = t[i - 1]; x1, y1 = t[i]
             return (y0 + (y1 - y0) * (soc - x0) / (x1 - x0)) * p["cells"]
 
+def text_sig(msg, s, first, n):
+    """ID / protocol ID / VIN frame: one text signal (LECCS repo DBC layout), byte 0 = first character."""
+    b = bytes((ord(s[first - 1 + k]) if first - 1 + k < len(s) else 0) for k in range(n))
+    return {db.get_message_by_name(msg).signals[0].name: int.from_bytes(b, "little")}
+
 def chars(s, first, n):
     return {f"{first + k:02d}": (ord(s[first - 1 + k]) if first - 1 + k < len(s) else 0) for k in range(n)}
 
@@ -145,8 +150,8 @@ class EVSE:
         return max(0.0, p)
 
     def ev_error(self):
-        return any(self.g(s) for s in ("EV_EnergyTransferSysErr", "EV_BattOvervoltage", "EV_BattUndervoltage", "EV_BattCurrentDeviationErr",
-                                       "EV_HighBattTemp", "EV_BattVoltDeviationErr")) or self.g("EV_ChargingError")
+        return any(self.g(s) for s in ("energy_transfer_system_error", "battery_overvoltage", "battery_undervoltage", "battery_current_deviation_error",
+                                       "high_battery_temperature", "battery_voltage_deviation_error")) or self.g("ev_charging_error")
 
     # ---------------------------------------------------------- 4 ms tick
     def tick(self, t):
@@ -188,13 +193,13 @@ class EVSE:
         elif st == B2:
             have = all(f in self.rxT for f in (0x500, 0x501, 0x503, 0x505))
             if have:
-                vlim = self.g("EV_DCVoltageLimit", 6553.5)
-                bad = self.g("EV_ControlProtocolNum") != 1 or self.g("EV_ReqChargingMode") != 1 or (vlim < 6553.0 and vlim > V_RATED)
+                vlim = self.g("dc_output_voltage_limit_parameter", 6553.5)
+                bad = self.g("control_protocol_number") != 1 or self.g("requested_charging_mode") != 1 or (vlim < 6553.0 and vlim > V_RATED)
                 if bad:
                     self.err = 306; e["EnvEVSE_ErrorCode"] = 306; self.incompat = 1; self.set_state(t, EHOLD)
                 elif vlim < 6553.0:
                     self.incompat, self.confVlim = 0, vlim
-                    self.pMax = self.power_limit(); self.iAdv = round(min(I_RATED, self.pMax / max(self.g("EV_BMSBattVoltage", 30.0), 30.0)), 1)
+                    self.pMax = self.power_limit(); self.iAdv = round(min(I_RATED, self.pMax / max(self.g("battery_voltage", 30.0), 30.0)), 1)
                     self.tAdv = t
                     if self.waitAuth: self.auth = 0; self.set_state(t, AUTH)
                     else: self.set_state(t, B3)
@@ -212,7 +217,7 @@ class EVSE:
                 self.auth, self.authFailed, self.err = 1, 1, 603; e["EnvEVSE_ErrorCode"] = 603
                 self.set_state(t, B1)
         elif st == B3:
-            if self.g("EV_ConnectorLatchStatus") and self.g("EV_ChargingEnabled"):
+            if self.g("ev_connector_latch_status") and self.g("ev_charging_enabled"):
                 self.safe = 0; self.set_state(t, SCT)
         elif st == SCT:
             f = e["EnvEVSE_Fault"]
@@ -221,14 +226,14 @@ class EVSE:
                 elif f == 4: self.fail(t, 208)
                 else: self.ready = 1; self.set_state(t, PRE)
         elif st == PRE:
-            vb = self.g("EV_BMSBattVoltage", 0.0)
-            if not self.g("EV_ChargingEnabled") or self.g("EV_ChargingStopControl") or e["EnvEVSE_UserStop"]:
+            vb = self.g("battery_voltage", 0.0)
+            if not self.g("ev_charging_enabled") or self.g("ev_charging_stop_control") or e["EnvEVSE_UserStop"]:
                 self.set_state(t, DSTOP)
-            elif self.g("EV_ReqDCCurrent") > 0 and vb < 6553.0:
+            elif self.g("requested_dc_output_current") > 0 and vb < 6553.0:
                 self.vOut += max(-100 * dt, min(100 * dt, vb - self.vOut))      # match the battery voltage at 100 V/s
                 if abs(self.vOut - vb) < 2.0: self.relays, self.status = 1, 1; self.set_state(t, CHG)
         elif st == CHG:
-            if not self.g("EV_ChargingEnabled") or self.g("EV_ChargingStopControl"):
+            if not self.g("ev_charging_enabled") or self.g("ev_charging_stop_control"):
                 self.set_state(t, DSTOP)
             elif e["EnvEVSE_UserStop"]:
                 self.err = 601; e["EnvEVSE_ErrorCode"] = 601; self.set_state(t, DSTOP)
@@ -247,8 +252,8 @@ class EVSE:
                     if st == DSTOP: self.ready, self.disable = 0, 1; self.set_state(t, DSAFE)
                     else: self.set_state(t, EHOLD)
         if self.state in (DSAFE, EHOLD):
-            if not self.g("EV_ChargingEnabled"): self.disable = 0
-            if self.safe and not self.g("EV_ConnectorLatchStatus"): self.unlockReq = 0
+            if not self.g("ev_charging_enabled"): self.disable = 0
+            if self.safe and not self.g("ev_connector_latch_status"): self.unlockReq = 0
         # ---- power stage
         self.pMax = self.power_limit()
         vref = max(self.vOut, 30.0)
@@ -256,7 +261,7 @@ class EVSE:
             iNow = min(I_RATED, self.pMax / vref)
             if abs(iNow - self.iAdv) > 0.5 and t - self.tAdv >= T_ADV_MIN:
                 self.iAdv, self.tAdv = round(iNow, 1), t
-            self.iCmd = max(0.0, min(self.g("EV_ReqDCCurrent"), self.iAdv, self.pMax / vref))
+            self.iCmd = max(0.0, min(self.g("requested_dc_output_current"), self.iAdv, self.pMax / vref))
         else:
             self.iCmd = 0.0
         if self.relays:
@@ -289,29 +294,28 @@ class EVSE:
         if self.env["EnvEVSE_Fault"] == 5 or self.state == A: return
         k = c % 25
         if k == 1:
-            self.bus.send(t, "EVSE_508_Param1", dict(
-                SE_ChargingSysError=self.sysErr, SE_Malfunction=self.malf, SE_EVIncompatibility=self.incompat, SE_WaitForAuth=self.waitAuth,
-                SE_EVAuthStatus=self.auth, SE_StopControl=self.stopCtl, SE_Status=self.status, SE_Ready=self.ready,
-                SE_ChargingDisable=self.disable, SE_DigitalCommToggle=self.toggle, SE_ReqUnlockLatch=self.unlockReq,
-                SE_RatedDCVoltage=V_RATED, SE_AvailDCCurrent=self.iAdv, SE_ConfirmedDCVoltLimit=self.confVlim), self)
+            self.bus.send(t, "se_param_1", dict(
+                charging_system_error=self.sysErr, ev_supply_equipment_malfunction=self.malf, ev_incompatibility=self.incompat, wait_for_authentication=self.waitAuth,
+                ev_authentication_status=self.auth, ev_supply_equipment_stop_control=self.stopCtl, ev_supply_equipment_status=self.status, ev_supply_equipment_ready=self.ready, waiting_state_before_charging_start=0,
+                evse_charging_disable=self.disable, digital_communication_toggle=self.toggle, request_to_unlock_latch=self.unlockReq,
+                rated_dc_output_voltage=V_RATED, available_dc_output_current=self.iAdv, confirmed_dc_output_voltage_limit=self.confVlim), self)
         elif k == 3:
-            est = self.g("EV_EstChargingTime", 65535)
-            self.bus.send(t, "EVSE_509_Param2", dict(
-                SE_ControlProtocolNum=1, SE_AvailDCPower=min(12700, int(self.pMax // 50) * 50), SE_DCOutputVoltage=round(self.vOut, 1),
-                SE_DCOutputCurrent=round(self.iMeas, 1), SE_RemainingChgTime=est), self)
+            est = self.g("estimated_charging_time", 65535)
+            self.bus.send(t, "se_param_2", dict(
+                control_protocol_number=1, available_dc_output_power=min(12700, int(self.pMax // 50) * 50), dc_output_voltage=round(self.vOut, 1),
+                dc_output_current=round(self.iMeas, 1), remaining_charging_time=est), self)
         elif k == 5:
-            self.bus.send(t, "EVSE_510_Param3", dict(SE_VoltageControlOption=0), self)
+            self.bus.send(t, "se_param_3", dict(se_voltage_control_option=0), self)
         elif k == 7:
-            self.bus.send(t, "EVSE_50A_Param4", dict(
-                SE_ACChargingCapability=0, SE_DCChargingCapability=1, SE_SafeToUnlatch=self.safe, SE_ChargingMode=0,
-                SE_RectifierOverload=0, SE_DCOverCurrent=0, SE_DCOverVoltage=self.fOV, SE_DCUnderVoltage=0, SE_OverTemperature=self.fOT,
-                SE_CANCommFail=self.fCAN, SE_ShortCircuitFail=self.fSCD, SE_MCBError=0, SE_ACInputOverCurrent=0,
-                SE_ACInputOverVoltage=0, SE_ACInputUnderVoltage=0, SE_EarthFault=0), self)
+            self.bus.send(t, "se_param_4", dict(
+                ac_charging_capability=0, dc_charging_capability=1, safe_to_unlatch_connector=self.safe, charging_mode=0,
+                rectifier_overload_alarm=0, dc_over_current=0, dc_over_voltage=self.fOV, dc_under_voltage=0, over_temperature=self.fOT,
+                can_comm_fail=self.fCAN, short_circuit_detected=self.fSCD, mcb_error=0, ac_over_current=0,
+                ac_over_voltage=0, ac_under_voltage=0, earth_fault=0), self)
         elif c in (11, 13, 15, 17):
-            name, s, first = {11: ("EVSE_584_ID1", EVSE_ID, 1), 13: ("EVSE_585_ID2", EVSE_ID, 9),
-                              15: ("EVSE_586_ProtocolID1", EVSE_PROT, 1), 17: ("EVSE_587_ProtocolID2", EVSE_PROT, 9)}[c]
-            pre = "SE_ID_C" if "ID" in name and "Protocol" not in name else "SE_ProtID_C"
-            self.bus.send(t, name, {pre + k2: v for k2, v in chars(s, first, 8).items()}, self)
+            name, s, first = {11: ("se_id_low", EVSE_ID, 1), 13: ("se_id_high", EVSE_ID, 9),
+                              15: ("se_protocol_id_low", EVSE_PROT, 1), 17: ("se_protocol_id_high", EVSE_PROT, 9)}[c]
+            self.bus.send(t, name, text_sig(name, s, first, 8), self)
 
 # ===================================================================================================== EV (scooter)
 class EV:
@@ -361,14 +365,14 @@ class EV:
         evseLost = (t - self.rxT.get(0x508, t)) > T_CANTO and self.phase >= P_IDLE and 0x508 in self.rxT
         ph = self.phase
         if ph == P_IDLE:
-            if self.g("SE_EVAuthStatus") != 1 and self.g("SE_EVIncompatibility", 1) == 0 and 0x508 in self.rxT and \
-               (self.g("SE_WaitForAuth", 1) == 0 or self.g("SE_EVAuthStatus") == 2):
+            if self.g("ev_authentication_status") != 1 and self.g("ev_incompatibility", 1) == 0 and 0x508 in self.rxT and \
+               (self.g("wait_for_authentication", 1) == 0 or self.g("ev_authentication_status") == 2):
                 self.set_phase(t, P_LATCH)
         elif ph == P_LATCH:
             if t - self.tPhase >= 300: self.latch = 1
             if t - self.tPhase >= 400: self.enabled = 1; self.set_phase(t, P_WAITREADY)
         elif ph == P_WAITREADY:
-            if self.g("SE_Ready"): self.set_phase(t, P_CONTACTOR)
+            if self.g("ev_supply_equipment_ready"): self.set_phase(t, P_CONTACTOR)
         elif ph == P_CONTACTOR:
             if t - self.tPhase >= 500: self.contactor = 1; self.reqI = p["iBms"]; self.set_phase(t, P_CHARGING)
         elif ph == P_CHARGING:
@@ -379,19 +383,19 @@ class EV:
                 if self.cv:
                     self.reqI = max(0.0, min(p["iBms"], (p["vCv"] - vNoCurr) / p["R0"]))
                     if self.reqI < p["iTerm"] and i < p["iTerm"] + 0.5: self.full = 1
-            if self.full or e["EnvEV_UserStop"] or self.err or evseLost or self.g("SE_StopControl") or \
-               self.g("SE_ChargingSysError") or self.g("SE_Malfunction"):
+            if self.full or e["EnvEV_UserStop"] or self.err or evseLost or self.g("ev_supply_equipment_stop_control") or \
+               self.g("charging_system_error") or self.g("ev_supply_equipment_malfunction"):
                 if self.full or e["EnvEV_UserStop"]: self.stopCtl = 1
                 self.reqI = 0.0; self.set_phase(t, P_STOPPING)
         elif ph == P_STOPPING:
-            if (i < 0.5 and not self.g("SE_Status")) or evseLost:
+            if (i < 0.5 and not self.g("ev_supply_equipment_status")) or evseLost:
                 self.contactor = 0; self.stopCtl = 0; self.enabled = 0; self.set_phase(t, P_WAITUNLATCH)
         elif ph == P_WAITUNLATCH:
-            if self.g("SE_SafeToUnlatch") or (evseLost and t - self.tPhase > 2000):
+            if self.g("safe_to_unlatch_connector") or (evseLost and t - self.tPhase > 2000):
                 if self.latch and t - self.tPhase >= 300: self.latch = 0; self.toggle = 1; self.set_phase(t, P_DONE)
-        if self.phase in (P_IDLE, P_LATCH, P_WAITREADY) and (self.g("SE_ChargingSysError") or self.g("SE_Malfunction")):
+        if self.phase in (P_IDLE, P_LATCH, P_WAITREADY) and (self.g("charging_system_error") or self.g("ev_supply_equipment_malfunction")):
             self.enabled = 0
-            if self.latch and self.g("SE_SafeToUnlatch"): self.latch = 0
+            if self.latch and self.g("safe_to_unlatch_connector"): self.latch = 0
         e["EnvEV_Contactor"] = self.contactor
         self.transmit(t, vb, i)
 
@@ -406,27 +410,27 @@ class EV:
         if e["EnvEV_Fault"] in (2, 5): return                          # CAN silent, or standard EV waiting for CP
         k = c % 25; p = self.p
         if k == 0:
-            self.bus.send(t, "EV_500_Param1", dict(
-                EV_EnergyTransferSysErr=0, EV_BattOvervoltage=0, EV_BattUndervoltage=0, EV_BattCurrentDeviationErr=0, EV_HighBattTemp=self.err,
-                EV_BattVoltDeviationErr=0, EV_ChargingEnabled=self.enabled, EV_ChargingPosition=0, EV_ChargingStopControl=self.stopCtl,
-                EV_DigitalCommToggle=self.toggle, EV_ReqDCCurrent=round(self.reqI, 1), EV_DCVoltageTarget=p["vCv"], EV_DCVoltageLimit=p["vLim"]), self)
+            self.bus.send(t, "ev_param_1", dict(
+                energy_transfer_system_error=0, battery_overvoltage=0, battery_undervoltage=0, battery_current_deviation_error=0, high_battery_temperature=self.err,
+                battery_voltage_deviation_error=0, ev_charging_enabled=self.enabled, ev_charging_position=0, ev_charging_stop_control=self.stopCtl, wait_request_to_delay_energy_transfer=0,
+                digital_communication_toggle=self.toggle, requested_dc_output_current=round(self.reqI, 1), dc_output_voltage_target_parameter=p["vCv"], dc_output_voltage_limit_parameter=p["vLim"]), self)
         elif k == 2:
-            self.bus.send(t, "EV_501_Param2", dict(EV_ControlProtocolNum=2 if e["EnvEV_Fault"] == 3 else 1,
-                EV_BatterySoC=min(100, int(self.soc * 100)), EV_MaxChargingTime=600, EV_EstChargingTime=self.est_min(i)), self)
+            self.bus.send(t, "ev_param_2", dict(control_protocol_number=2 if e["EnvEV_Fault"] == 3 else 1,
+                battery_soc=min(100, int(self.soc * 100)), maximum_charging_time=600, estimated_charging_time=self.est_min(i)), self)
         elif k == 4:
-            self.bus.send(t, "EV_502_Param3", dict(EV_VoltageControlOption=0), self)
+            self.bus.send(t, "ev_param_3", dict(ev_voltage_control_option=0), self)
         elif k == 6:
-            self.bus.send(t, "EV_503_Param4", dict(EV_ReqChargingMode=1, EV_ConnectorLatchStatus=self.latch, EV_ChargingError=0,
-                                                   EV_ACVoltageError=0, EV_OBCError=0), self)
+            self.bus.send(t, "ev_param_4", dict(requested_charging_mode=1, ev_connector_latch_status=self.latch, ev_charging_error=0,
+                                                   ac_voltage_error=0, ev_on_board_charger_error=0), self)
         elif k == 8:
-            self.bus.send(t, "EV_505_Param6", dict(EV_BMSBattVoltage=round(vb, 1), EV_BMSChargingCurrent=round(i, 1)), self)
+            self.bus.send(t, "ev_param_6", dict(battery_voltage=round(vb, 1), battery_current=round(i, 1)), self)
         elif k in (10, 12, 14, 16):
-            name, s, first, pre = {10: ("EV_580_ID1", p["evId"], 1, "EV_ID_C"), 12: ("EV_581_ID2", p["evId"], 9, "EV_ID_C"),
-                                   14: ("EV_582_ProtocolID1", EV_PROT, 1, "EV_ProtID_C"), 16: ("EV_583_ProtocolID2", EV_PROT, 9, "EV_ProtID_C")}[k]
-            self.bus.send(t, name, {pre + k2: v for k2, v in chars(s, first, 8).items()}, self)
-        elif k in (18, 20, 22) and self.vin and self.g("SE_EVAuthStatus") != 2:
-            name, first, n = {18: ("EV_588_VIN1", 1, 3), 20: ("EV_589_VIN2", 4, 6), 22: ("EV_58A_VIN3", 10, 8)}[k]
-            self.bus.send(t, name, {"EV_VIN_C" + k2: v for k2, v in chars(self.vin, first, n).items()}, self)
+            name, s, first = {10: ("ev_id_low", p["evId"], 1), 12: ("ev_id_high", p["evId"], 9),
+                              14: ("ev_protocol_id_low", EV_PROT, 1), 16: ("ev_protocol_id_high", EV_PROT, 9)}[k]
+            self.bus.send(t, name, text_sig(name, s, first, 8), self)
+        elif k in (18, 20, 22) and self.vin and self.g("ev_authentication_status") != 2:
+            name, first, n = {18: ("ev_vin_wmi", 1, 3), 20: ("ev_vin_vds", 4, 6), 22: ("ev_vin_vis", 10, 8)}[k]
+            self.bus.send(t, name, text_sig(name, self.vin, first, n), self)
 
 # ===================================================================================================== runner
 def run(duration_s, actions, **env_kw):

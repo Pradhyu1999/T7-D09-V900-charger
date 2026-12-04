@@ -31,39 +31,40 @@ SIG = [
                                                       (11.05, 14.85, "CAN back after key OFF (VIN re-sent)")]),
     ("EVSE CAN messages", "508H-50AH, 584H-587H", "d", [(0, 16, "CAN on from power ON (EVSE heartbeat, standby values) - continues through the pause and after the session")]),
     ("Charging session", "charger / IoT", "d", [(1.1, 15.0, "Session active (VIN, kWh kept through the pause)")]),
-    ("EV charging mode", "503H B0 b0", "d", [(2.0, 9.6, "Requested mode = 1 (DC)"), (11.05, 14.85, "1 (DC)")]),
-    ("EVSE incompatible", "508H B0 b2", "m", [(0, 16, 0, "0 (your flow) - the LECCS reference trace has 1 until the handshake passes (check ?a)")]),
-    ("EV authentication", "508H B0 b4-6", "m", [(0, 3.0, 0, "000 (standby / pending)"), (3.0, 3.85, 1, "011 in progress"),
+    ("requested_charging_mode", "503H ev_param_4 · B0 b0", "d", [(2.0, 9.6, "1 (DC)"), (11.05, 14.85, "1 (DC)")]),
+    ("ev_incompatibility", "508H se_param_1 · B0 b2", "m", [(0, 16, 0, "0 (your flow) - the LECCS reference trace has 1 until the handshake passes (check ?a)")]),
+    ("ev_authentication_status", "508H se_param_1 · B0 b4-6", "m", [(0, 3.0, 0, "000 (standby / pending)"), (3.0, 3.85, 1, "011 in progress"),
                                                  (3.85, 15.0, 2, "010 success (kept: no re-auth on resume)"), (15.0, 16, 0, "000")]),
-    ("Connector latch", "503H B0 b1 (scooter drives it)", "d", [(4.35, 14.55, "1 (latched) - through the pause and after full charge, until key ON")]),
-    ("EV charging enabled", "500H B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.35, 13.25, "1")]),
-    ("EV stop control", "500H B1 b3", "d", [(9.0, 9.6, "1 (key ON)"), (13.0, 13.9, "1")]),
-    ("EVSE charging disabled", "508H B1 b5", "d", [(0, 7.0, "1 (standby, your flow; see note 5)"), (14.0, 16, "1")]),
-    ("EVSE ready", "508H B1 b3", "d", [(7.0, 9.6, "1 (ready)"), (11.75, 13.1, "1")]),
-    ("EVSE status", "508H B1 b1", "d", [(8.0, 9.0, "1 (charging)"), (12.0, 13.0, "1 (charging)")]),
-    ("EVSE stop control", "508H B1 b0", "d", [(9.0, 9.5, "1"), (13.0, 13.9, "1")]),
-    ("Safe to unlatch", "50AH B0 b2", "d", [(0, 7.0, "1 (Unlatch = 1 in standby)"), (9.5, 11.75, "1 (I < 1 A, V <= 60 V)"), (14.0, 16, "1")]),
-    ("EVSE unlock request", "508H B1 b7", "m", [(0, 16, 0, "0 throughout: the charger never asks to unlock; the scooter unlatches at key ON")]),
+    ("ev_connector_latch_status", "503H ev_param_4 · B0 b1 (scooter)", "d", [(4.35, 14.55, "1 (latched) - through the pause and after full charge, until key ON")]),
+    ("ev_charging_enabled", "500H ev_param_1 · B1 b0", "d", [(5.3, 9.3, "1 (enabled)"), (11.35, 13.25, "1")]),
+    ("ev_charging_stop_control", "500H ev_param_1 · B1 b3", "d", [(9.0, 9.6, "1 (key ON)"), (13.0, 13.9, "1")]),
+    ("evse_charging_disable", "508H se_param_1 · B1 b5", "d", [(0, 7.0, "1 (standby, your flow; see note 5)"), (14.0, 16, "1")]),
+    ("ev_supply_equipment_ready", "508H se_param_1 · B1 b3", "d", [(7.0, 9.6, "1 (ready)"), (11.75, 13.1, "1")]),
+    ("ev_supply_equipment_status", "508H se_param_1 · B1 b1", "d", [(8.0, 9.0, "1 (charging)"), (12.0, 13.0, "1 (charging)")]),
+    ("ev_supply_equipment_stop_control", "508H se_param_1 · B1 b0", "d", [(9.0, 9.5, "1"), (13.0, 13.9, "1")]),
+    ("safe_to_unlatch_connector", "50AH se_param_4 · B0 b2", "d", [(0, 7.0, "1 (Unlatch = 1 in standby)"), (9.5, 11.75, "1 (I < 1 A, V <= 60 V)"), (14.0, 16, "1")]),
+    ("request_to_unlock_latch", "508H se_param_1 · B1 b7", "m", [(0, 16, 0, "0 throughout: the charger never asks to unlock; the scooter unlatches at key ON")]),
     ("Charger output", "charger (750 W)", "m", [(0, 6.0, 0, ""), (6.0, 7.0, 1, "58.4 V no-load"), (7.0, 9.5, 2, "on"), (9.5, 11.45, 0, ""),
                                                (11.45, 11.75, 1, ""), (11.75, 13.4, 2, "on (after D1 / D2 re-check)")]),
-    ("Output current", "509H (≤ 750 W, ≤ 20 A)", "a", [(0, 0), (8.0, 0), (8.3, 1.0), (9.0, 1.0), (9.3, 0), (12.0, 0), (12.25, 0.75), (12.45, 0.75),
+    ("dc_output_current", "509H se_param_2 (≤ 750 W, ≤ 20 A)", "a", [(0, 0), (8.0, 0), (8.3, 1.0), (9.0, 1.0), (9.3, 0), (12.0, 0), (12.25, 0.75), (12.45, 0.75),
                                                        (13.0, 0.2), (13.3, 0), (16, 0)]),
 ]
 NOTES = ["Not to scale: each column is one state; edges inside a column show the order of events.",
-         "Key ON (your flow): the scooter sets Stop Control = 1 and ramps down at 200 A/s; its charging CAN then stops "
-         "(your flow waits for 'EV CAN back in bus'). The EVSE keeps transmitting (Ready = 0) and keeps the session.",
+         "Key ON (your flow): the scooter sets ev_charging_stop_control = 1 and ramps down at 200 A/s; its charging CAN then stops "
+         "(your flow waits for 'EV CAN back in bus'). The EVSE keeps transmitting (ev_supply_equipment_ready = 0) and keeps the session.",
          "Key OFF: the scooter's CAN comes back with the VIN. Same VIN -> re-enters at latching (B3), permission (B4), safety check (D1) "
          "and start (D2) without re-authentication (as on your State Machine page). A different VIN -> new session.",
          "The EVSE transmits from power ON (your flow). With nothing plugged in, no node ACKs its frames: use one-shot mode or "
          "accept error-passive in standby (check ?g). Error states are not shown (see the charging flow).",
-         "Charging disabled follows your flow (1 in standby, 0 at Ready). The public LECCS V2 reference trace keeps it 0 until the stop (check ?a).",
-         "Full charge (100 % SoC, 501 B1): output off, 50AH safe-to-unlatch = 1, but no unlock request; the connector stays latched until the user turns the key ON.",
-         "503H requested mode: 1 = DC in the V2 DBC and the reference trace. '0 = DC' in your sheet is the charger's 50AH mode bit, not 503H."]
-EVSE_ROWS = {"EVSE CAN messages", "Charging session", "EVSE incompatible", "EV authentication", "EVSE charging disabled", "EVSE ready",
-             "EVSE status", "EVSE stop control", "Safe to unlatch", "EVSE unlock request"}
+         "evse_charging_disable follows your flow (1 in standby, 0 when ev_supply_equipment_ready = 1). The public LECCS V2 reference trace keeps it 0 until the stop (check ?a).",
+         "Full charge (battery_soc = 100 %): output off, safe_to_unlatch_connector = 1, but request_to_unlock_latch = 0; the connector stays latched until the user turns the key ON.",
+         "requested_charging_mode (503H): 1 = DC in the DBC and the reference trace. '0 = DC' in your sheet is the charger's charging_mode bit (50AH), not 503H.",
+         "Signal names as in the LECCS repo DBC IS_17017_31_Updated.dbc (message names: 500H ev_param_1, 503H ev_param_4, 508H se_param_1, 509H se_param_2, 50AH se_param_4)."]
+EVSE_ROWS = {"EVSE CAN messages", "Charging session", "ev_incompatibility", "ev_authentication_status", "evse_charging_disable", "ev_supply_equipment_ready",
+             "ev_supply_equipment_status", "ev_supply_equipment_stop_control", "safe_to_unlatch_connector", "request_to_unlock_latch"}
 
 # ------------------------------------------------------------------ geometry (inches)
-LW, SW = 2.15, 1.75             # label column, source column
+LW, SW = 2.75, 2.05             # label column, source column
 CW = 1.05                       # state column width
 RH = 0.52                       # row height
 HDR1, HDR2 = 0.45, 0.42         # phase row, state row

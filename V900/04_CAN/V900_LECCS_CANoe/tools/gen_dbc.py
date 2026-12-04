@@ -23,7 +23,7 @@ for c in range(32, 127):
     ASCII[c] = {32: "SPACE", 34: "QUOTE", 92: "BACKSLASH"}.get(c, chr(c))
 
 def header(nodes):
-    L = ['VERSION "LECCS-V900-1.0"', "", "", "NS_ :"] + ["\t" + n for n in NS] + ["", "BS_:", "", "BU_:" + "".join(" " + n for n in nodes), "", ""]
+    L = ['VERSION "LECCS-V900-1.1"', "", "", "NS_ :"] + ["\t" + n for n in NS] + ["", "BS_:", "", "BU_:" + "".join(" " + n for n in nodes), "", ""]
     return L
 
 def write_protocol(path):
@@ -40,7 +40,9 @@ def write_protocol(path):
     L.append('CM_ "LECCS (Light Electric Combined Charging System) DC charging communication per Draft IS 17017-31 Version 2 '
              '(Annex FF, Tables FF.2 and FF.3), classical CAN 2.0A, 500 kbit/s, 100 ms cycle, 1000 ms timeout. Point-to-point EV - EVSE link. '
              'Built for the V900 900 W DC-only EVSE; source tables: github.com/chargeforbharat/LECCS. '
-             'Corrections against the repo DBC: Intel unsigned byte-wise ID and VIN characters (repo used invalid byte order @4), '
+             'Message and signal names as in the repo DBC IS_17017_31_Updated.dbc; two V1 signals of IS_17017-31.dbc kept at byte 1 bit 4 of 500H and 508H. '
+             'digital_communication_toggle (500H, 508H) and control_protocol_number (501H, 509H) exist in two messages: always qualify them with the message. '
+             'Corrections against the repo DBC: ID, protocol ID and VIN text signals Intel unsigned (repo used invalid byte order @4-), '
              'duplicate signals removed from 505H, 587H signal name fixed, units fixed, cycle times and start values added.";')
     for n, c in NODES.items():
         L.append(f'CM_ BU_ {n} "{esc(c)}";')

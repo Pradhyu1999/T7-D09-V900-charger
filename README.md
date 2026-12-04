@@ -39,7 +39,7 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 | `01_Requirements` | SOR (SE-SOR-V900-001) and SyRS (SE-SyRS-V900-001), generated from the V2 sources plus the delta |
 | `02_Verification` | DVP&R, EVT plan, DVT plan, DFMEA for V900 |
 | `03_Figures` | Fig. 3-V900 (charger state machine, CAN-only detection), Fig. 11-V900 (system flow with CAN IDs, no CP), Fig. 12-V900 (interface, withdrawal timing, safety chain), Fig. 13-V900 (DFMEA boundary diagram), system block diagram, charging flow (750 W, key-ON resume) and signal timing per state. All five working diagrams are also in one multi-page draw.io file, `V900_All_Diagrams.drawio` (System Block, Charging Flow, State Machine, State Machine with CAN names, Timing Diagram). The diagrams also come as separate editable draw.io files and reflect the 750 W / key-ON resume decisions, which are not yet in the Rev B documents |
-| `04_CAN` | Protocol DBC (frames and signals identical to V2) and the V900 CANoe package: CAN-only charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots |
+| `04_CAN` | Protocol DBC and the V900 CANoe package: CAN-only charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots. Frame layout as in V2; message and signal names as in the LECCS repo DBC `IS_17017_31_Updated.dbc` (Dec 2026, see below) |
 | `05_Generator_Sources` | Python sources that rebuild the V900 set from the V2 sources and the delta |
 | `06_Simulator` | Interactive CAN session simulator for V900, a single offline HTML file. It follows the current design (750 W, the charger transmits first, detection by CAN with no CP and no PP sense, key-ON pause and resume without re-authentication, connector latched after a full charge until key ON). Signal names, value names and scaling are generated from the DBC by `05_Generator_Sources/sim/make_sim.py` |
 
@@ -53,7 +53,8 @@ Rev B reflects the actual V900 hardware: no CP, no PP feedback, no latch sense, 
 - **Emergency path:** current-collapse detector (E308) covers both the scooter opening its contactor under load and a pull under load (the scooter opens its contactor ≤ 20 ms after losing PP, IR-01). E301 / E302 are not used.
 - **Withdrawal under load:** on a fast pull the DC pins part about 2 ms after PP, before anything can stop the current. The connector latch is the real protection (SOR Calcs I).
 - **Standard Type 7 EVs:** never start CAN, so the charger stays silent in A and never energises (SAF-009).
-- **CAN:** unchanged.
+- **CAN:** frame layout unchanged.
+- **Signal names (Dec 2026):** the V900 DBC, CANoe package, CAN matrix, simulator and diagrams use the message and signal names of the LECCS repo DBC `IS_17017_31_Updated.dbc` (for example `se_param_1`, `ev_supply_equipment_ready`, `available_dc_output_current`). ID, protocol ID and VIN frames carry one text signal each. Two V1 signals of the original `IS_17017-31.dbc` are kept at byte 1 bit 4 (`wait_request_to_delay_energy_transfer`, `waiting_state_before_charging_start`). `digital_communication_toggle` and `control_protocol_number` appear in two messages, so always name the message with them. The old-to-new mapping is in `V900/05_Generator_Sources/can/leccs_names.py`. The T7-D09 V2 set and the Rev B workbooks still use the earlier names.
 - **Open decisions** (V900-CIA-001, sheet Open_Items):
   - TBC-25: scooter interface requirement IR-01 (CAN start, contactor ≤ 20 ms on PP loss);
   - TBC-26: certification route;

@@ -3,6 +3,9 @@
 CAN-only detection (no control pilot, no PP sense in the charger), current-collapse emergency E308 (also covers
 withdrawal under load), session end on CAN silence, standard EV that needs CP stays silent in A. Every change is a text patch on the T7-D09 sources, listed below (V-66 in v900_delta.py)."""
 import os, re, shutil
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import leccs_step as LS
 SRC = "/home/claude/t7d/can"
 DST = "/home/claude/t7d/v900/can"
 
@@ -502,9 +505,11 @@ def build():
             c = t.count(old)
             assert c == n, (d, c, n, old[:80])
             t = t.replace(old, new)
+        t = LS.leccs(d, t)                     # LECCS message / signal names (leccs_step.py)
         os.makedirs(os.path.dirname(f"{DST}/{d}"), exist_ok=True)
         open(f"{DST}/{d}", "w", encoding="utf-8", newline="").write(t)
     unused = [d for d in P if d not in FILES.values()]
+    unused += [d for d in LS.L if d not in FILES.values()]
     assert not unused, unused
     print("V900 CANoe sources written:", len(FILES), "files,", sum(len(v) for v in P.values()), "patches")
 

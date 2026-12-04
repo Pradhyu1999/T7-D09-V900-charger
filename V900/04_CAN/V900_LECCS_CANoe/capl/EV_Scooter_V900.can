@@ -29,18 +29,18 @@ variables
   const int  P_CHARGING = 5;  const int P_STOPPING = 6;  const int P_WAITUNLATCH = 7;  const int P_DONE = 8;
 
   msTimer tTick;
-  message EV_500_Param1      m500;
-  message EV_501_Param2      m501;
-  message EV_502_Param3      m502;
-  message EV_503_Param4      m503;
-  message EV_505_Param6      m505;
-  message EV_580_ID1         m580;
-  message EV_581_ID2         m581;
-  message EV_582_ProtocolID1 m582;
-  message EV_583_ProtocolID2 m583;
-  message EV_588_VIN1        m588;
-  message EV_589_VIN2        m589;
-  message EV_58A_VIN3        m58A;
+  message ev_param_1      m500;
+  message ev_param_2      m501;
+  message ev_param_3      m502;
+  message ev_param_4      m503;
+  message ev_param_6      m505;
+  message ev_id_low         m580;
+  message ev_id_high         m581;
+  message ev_protocol_id_low m582;
+  message ev_protocol_id_high m583;
+  message ev_vin_wmi        m588;
+  message ev_vin_vds        m589;
+  message ev_vin_vis        m58A;
 
   // ---------------- battery packs (same tables as the earlier interactive simulator)
   float lfpX[14] = {0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 1.0};
@@ -256,39 +256,39 @@ void evTransmit(float vb, float i)
   k = c % 25;
   if (k == 0)
   {
-    m500.EV_EnergyTransferSysErr = 0;   m500.EV_BattOvervoltage = 0;      m500.EV_BattUndervoltage = 0;
-    m500.EV_BattCurrentDeviationErr = 0; m500.EV_HighBattTemp = gErrFlag; m500.EV_BattVoltDeviationErr = 0;
-    m500.EV_ChargingEnabled = gEnabled;  m500.EV_ChargingPosition = 0;    m500.EV_ChargingStopControl = gStopCtl;
-    m500.EV_DigitalCommToggle = gToggle;
-    m500.EV_ReqDCCurrent.phys = gReqI;
-    m500.EV_DCVoltageTarget.phys = gVCv;
-    m500.EV_DCVoltageLimit.phys = gVLim;
+    m500.energy_transfer_system_error = 0;   m500.battery_overvoltage = 0;      m500.battery_undervoltage = 0;
+    m500.battery_current_deviation_error = 0; m500.high_battery_temperature = gErrFlag; m500.battery_voltage_deviation_error = 0;
+    m500.ev_charging_enabled = gEnabled;  m500.ev_charging_position = 0;    m500.ev_charging_stop_control = gStopCtl;
+    m500.digital_communication_toggle = gToggle;  m500.wait_request_to_delay_energy_transfer = 0;
+    m500.requested_dc_output_current.phys = gReqI;
+    m500.dc_output_voltage_target_parameter.phys = gVCv;
+    m500.dc_output_voltage_limit_parameter.phys = gVLim;
     output(m500);
   }
   else if (k == 2)
   {
-    if (getValue(EnvEV_Fault) == 3) m501.EV_ControlProtocolNum = 2; else m501.EV_ControlProtocolNum = 1;
+    if (getValue(EnvEV_Fault) == 3) m501.control_protocol_number = 2; else m501.control_protocol_number = 1;
     soc = (int)(gSoc * 100.0); if (soc > 100) soc = 100;
-    m501.EV_BatterySoC = soc;
-    m501.EV_MaxChargingTime = 600;
-    m501.EV_EstChargingTime = estMin(i);
+    m501.battery_soc = soc;
+    m501.maximum_charging_time = 600;
+    m501.estimated_charging_time = estMin(i);
     output(m501);
   }
   else if (k == 4)
   {
-    m502.EV_VoltageControlOption = 0;
+    m502.ev_voltage_control_option = 0;
     output(m502);
   }
   else if (k == 6)
   {
-    m503.EV_ReqChargingMode = 1;  m503.EV_ConnectorLatchStatus = gLatch;  m503.EV_ChargingError = 0;
-    m503.EV_ACVoltageError = 0;   m503.EV_OBCError = 0;
+    m503.requested_charging_mode = 1;  m503.ev_connector_latch_status = gLatch;  m503.ev_charging_error = 0;
+    m503.ac_voltage_error = 0;   m503.ev_on_board_charger_error = 0;
     output(m503);
   }
   else if (k == 8)
   {
-    m505.EV_BMSBattVoltage.phys = vb;
-    m505.EV_BMSChargingCurrent.phys = i;
+    m505.battery_voltage.phys = vb;
+    m505.battery_current.phys = i;
     output(m505);
   }
   else if (k == 10) output(m580);
@@ -304,24 +304,24 @@ void evTransmit(float vb, float i)
 }
 
 // ===================================================================================================== receive (from the EVSE)
-on message EVSE_508_Param1
+on message se_param_1
 {
   if (gPhase == P_OFF) return;
   gRx508 = nowMs(); gHave508 = 1;
-  gRxIncompat = this.SE_EVIncompatibility;
-  gRxWaitAuth = this.SE_WaitForAuth;
-  gRxAuth     = this.SE_EVAuthStatus;
-  gRxReady    = this.SE_Ready;
-  gRxStatus   = this.SE_Status;
-  gRxStopCtl  = this.SE_StopControl;
-  gRxSysErr   = this.SE_ChargingSysError;
-  gRxMalf     = this.SE_Malfunction;
+  gRxIncompat = this.ev_incompatibility;
+  gRxWaitAuth = this.wait_for_authentication;
+  gRxAuth     = this.ev_authentication_status;
+  gRxReady    = this.ev_supply_equipment_ready;
+  gRxStatus   = this.ev_supply_equipment_status;
+  gRxStopCtl  = this.ev_supply_equipment_stop_control;
+  gRxSysErr   = this.charging_system_error;
+  gRxMalf     = this.ev_supply_equipment_malfunction;
 }
 
-on message EVSE_50A_Param4
+on message se_param_4
 {
   if (gPhase == P_OFF) return;
-  gRxSafe = this.SE_SafeToUnlatch;
+  gRxSafe = this.safe_to_unlatch_connector;
 }
 
 // ===================================================================================================== start, timer, keys

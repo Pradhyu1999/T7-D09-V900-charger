@@ -22,9 +22,9 @@ for fid in TX:
     m = db.get_message_by_frame_id(fid)
     d = "CHG" if any("EVSE" in s for s in m.senders) else "EV"
     sig = sorted(m.signals, key=lambda s: s.start)
-    if fid >= 0x580:          # ASCII frames: one field per frame (characters in byte order)
-        assert all(s.length == 8 and s.start == 8 * i for i, s in enumerate(sig)), m.name
-        f = [[f"{sig[0].name}…{sig[-1].name.split('_')[-1]}", 0, 0, 8 * len(sig), "ascii", "", None]]
+    if fid >= 0x580:          # ID / protocol ID / VIN frames: one text signal per frame, byte 0 = first character
+        assert len(sig) == 1 and sig[0].start == 0 and sig[0].length % 8 == 0, m.name
+        f = [[sig[0].name, 0, 0, sig[0].length, "ascii", "", None]]
     else:
         f = []
         for s in sig:
@@ -53,7 +53,7 @@ P = [
   '    <label><span class="lab">Key ON mid-charge</span><select id="key"><option value="1" selected>Yes: pause, then resume</option><option value="0">No</option></select></label>'),
  ("<p class=\"small\" style=\"margin-top:0\">No bit errors, retransmissions, jitter, derating or faults. Charger frames start every 100 ms (identification frames every 1 s); scooter frames 50 ms later, VIN frames only until authentication succeeds; frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The scooter pack, BMS logic and identifiers are illustrative. Byte and bit positions follow Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 (16-bit values little-endian), identical to DBC LECCS_IS17017-31_V2_V900.dbc (same frames as T7-D09) and the SOR ICD. V900 has no control pilot (deviation D-01) and no PP sense: the scooter starts CAN on its own PP-Detect and the charger detects it on the first valid EV frame; permission is 503H latch + 500H enable; the session ends after 1.2 s without an EV frame. The CAN content is the same as T7-D09. Re-check when V2 is published (TBC-09).</p>",
   "<p class=\"small\" style=\"margin-top:0\">No bit errors, retransmissions, jitter, derating or faults. The charger transmits from power ON: 508H, 509H, 510H and 50AH every 100 ms, 584H–587H every 1 s. Until a scooter is connected nobody acknowledges them (a real controller sees ACK errors and goes error-passive, or uses one-shot mode); they are shown here as sent. Scooter frames go out 50 ms after the charger's; VIN frames (588H–58AH) only until authentication succeeds, and again after key OFF for the resume check. Frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The pack, BMS logic, key-ON timing (start SoC + 10 %, 20 s pause, 15 s before the final key ON) and identifiers are illustrative.</p>\n"
-  "    <p class=\"small\">Signal names, value names, positions and scaling are generated from DBC LECCS_IS17017-31_V2_V900.dbc (Tables FF.2 / FF.3, 16-bit values little-endian). V900 design as agreed: 750 W (SE_AvailDCPower = 15 × 50 W), 20 A, 120 V rated; no control pilot and no PP sense, so the charger detects the scooter on the first 500H and ends the session after 1.2 s without it. Compatibility: EV_ControlProtocolNum = 1, EV_ReqChargingMode = 1, EV_DCVoltageLimit ≤ SE_RatedDCVoltage. Key ON pauses the session (same VIN after key OFF → resume at B3 without re-authentication); after a full charge the connector stays latched until key ON. Open (TBC): resume window, D2 voltage-match tolerance, the 58.4 V test voltage for other packs. Re-check when V2 is published.</p>"),
+  "    <p class=\"small\">Signal names, value names, positions and scaling are generated from DBC LECCS_IS17017-31_V2_V900.dbc (Tables FF.2 / FF.3, 16-bit values little-endian). Message and signal names are those of the LECCS repo DBC IS_17017_31_Updated.dbc; digital_communication_toggle and control_protocol_number exist in two messages, so they are always shown with their CAN ID. V900 design as agreed: 750 W (available_dc_output_power = 15 × 50 W), 20 A, 120 V rated; no control pilot and no PP sense, so the charger detects the scooter on the first 500H and ends the session after 1.2 s without it. Compatibility: control_protocol_number = 1, requested_charging_mode = 1, dc_output_voltage_limit_parameter ≤ rated_dc_output_voltage. Key ON pauses the session (same VIN after key OFF → resume at B3 without re-authentication); after a full charge the connector stays latched until key ON. Open (TBC): resume window, D2 voltage-match tolerance, the 58.4 V test voltage for other packs. Re-check when V2 is published.</p>"),
  # ---- decoding with DBC names and value names
  ("""function field(d, f) {
   const [n, b, bit, len, sc = 1, u = ""] = f;
@@ -70,8 +70,8 @@ const fv = (id, d, k) => field(d, SP[id].f[k]).v;""",
   if (nm !== undefined) return { raw, v: len < 8 || (sc === 1 && !u) ? raw + " " + nm : nm, nm };   // DBC value name (e.g. 1 Enabled, 65535 → Not_Available)
   const v = raw * sc; return { raw, v: (sc < 1 ? v.toFixed(1) : String(v)) + (u ? " " + u : "") };
 }
-const FI = {}; for (const id in SP) SP[id].f.forEach((f, k) => FI[f[0]] = [+id, k]);
-const sv = (d, name) => field(d, SP[FI[name][0]].f[FI[name][1]]);"""),
+const FI = {}; for (const id in SP) SP[id].f.forEach((f, k) => FI[id + ":" + f[0]] = k);   // by message: two names are used in two messages
+const sv = (d, id, name) => field(d, SP[id].f[FI[id + ":" + name]]);"""),
  ("""function short(id, d) {
   const g = k => fv(id, d, k);
   const AUTH = ["pending", "failed", "success", "in progress"];
@@ -90,17 +90,17 @@ const sv = (d, name) => field(d, SP[FI[name][0]].f[FI[name][1]]);"""),
 }""",
   """// trace column: DBC signal names, raw value for flags and enums, physical value otherwise
 const SHORT = {
-  0x500: ["EV_ChargingEnabled", "EV_ChargingStopControl", "EV_ReqDCCurrent", "EV_DCVoltageTarget", "EV_DCVoltageLimit", "EV_ChargingPosition"],
-  0x501: ["EV_BatterySoC", "EV_ControlProtocolNum", "EV_EstChargingTime", "EV_MaxChargingTime"],
-  0x502: ["EV_VoltageControlOption"], 0x503: ["EV_ConnectorLatchStatus", "EV_ReqChargingMode", "EV_ChargingError"],
-  0x505: ["EV_BMSBattVoltage", "EV_BMSChargingCurrent"],
-  0x508: ["SE_EVIncompatibility", "SE_EVAuthStatus", "SE_ChargingDisable", "SE_Ready", "SE_Status", "SE_StopControl", "SE_ReqUnlockLatch", "SE_AvailDCCurrent", "SE_ConfirmedDCVoltLimit"],
-  0x509: ["SE_DCOutputVoltage", "SE_DCOutputCurrent", "SE_AvailDCPower", "SE_RemainingChgTime"],
-  0x510: ["SE_VoltageControlOption"], 0x50A: ["SE_SafeToUnlatch", "SE_DCChargingCapability"] };
+  0x500: ["ev_charging_enabled", "ev_charging_stop_control", "requested_dc_output_current", "dc_output_voltage_target_parameter", "dc_output_voltage_limit_parameter", "ev_charging_position"],
+  0x501: ["battery_soc", "control_protocol_number", "estimated_charging_time", "maximum_charging_time"],
+  0x502: ["ev_voltage_control_option"], 0x503: ["ev_connector_latch_status", "requested_charging_mode", "ev_charging_error"],
+  0x505: ["battery_voltage", "battery_current"],
+  0x508: ["ev_incompatibility", "ev_authentication_status", "evse_charging_disable", "ev_supply_equipment_ready", "ev_supply_equipment_status", "ev_supply_equipment_stop_control", "request_to_unlock_latch", "available_dc_output_current", "confirmed_dc_output_voltage_limit"],
+  0x509: ["dc_output_voltage", "dc_output_current", "available_dc_output_power", "remaining_charging_time"],
+  0x510: ["se_voltage_control_option"], 0x50A: ["safe_to_unlatch_connector", "dc_charging_capability"] };
 function short(id, d) {
   const s = SHORT[id];
   if (!s) return "“" + field(d, SP[id].f[0]).v.replace(/·+$/, "") + "”";
-  let out = s.map(n => { const x = sv(d, n), f = SP[FI[n][0]].f[FI[n][1]]; return `${n}=${f[3] < 8 ? x.raw : x.nm || x.v}`; }).join(" · ");
+  let out = s.map(n => { const x = sv(d, id, n), f = SP[id].f[FI[id + ":" + n]]; return `${n}=${f[3] < 8 ? x.raw : x.nm || x.v}`; }).join(" · ");
   if (id === 0x500 && d[0]) out += ` · EV errors ${H2(d[0])}`; if (id === 0x50A && (d[1] || d[2])) out += ` · faults ${H2(d[1])} ${H2(d[2])}`;
   return out;
 }"""),
@@ -128,11 +128,13 @@ function short(id, d) {
   return 1;"""),
  ("""  $("kvEv").innerHTML = kv([0x500, 0x501, 0x503], { 0x500: [0, 1, 3, 5, 6, 7], 0x501: [1, 3], 0x503: [0, 1] });
   $("kvCh").innerHTML = kv([0x508, 0x509, 0x50A], { 0x508: [3, 4, 5, 6, 8, 9], 0x509: [1, 2, 3, 4], 0x50A: [1, 2] });""",
-  """  const pick = list => { const o = {}; for (const n of list) (o[FI[n][0]] = o[FI[n][0]] || []).push(FI[n][1]); return o; };
-  const EVK = ["EV_ChargingEnabled", "EV_ChargingStopControl", "EV_ReqDCCurrent", "EV_DCVoltageLimit", "EV_ControlProtocolNum", "EV_BatterySoC", "EV_EstChargingTime",
-    "EV_ReqChargingMode", "EV_ConnectorLatchStatus", "EV_BMSBattVoltage", "EV_BMSChargingCurrent"];
-  const CHK = ["SE_EVIncompatibility", "SE_WaitForAuth", "SE_EVAuthStatus", "SE_StopControl", "SE_Status", "SE_Ready", "SE_ChargingDisable", "SE_ReqUnlockLatch", "SE_RatedDCVoltage",
-    "SE_AvailDCCurrent", "SE_ConfirmedDCVoltLimit", "SE_AvailDCPower", "SE_DCOutputVoltage", "SE_DCOutputCurrent", "SE_SafeToUnlatch"];
+  """  const pick = o => { const r = {}; for (const id in o) r[id] = o[id].map(n => FI[id + ":" + n]); return r; };
+  const EVK = { 0x500: ["ev_charging_enabled", "ev_charging_stop_control", "requested_dc_output_current", "dc_output_voltage_limit_parameter"],
+    0x501: ["control_protocol_number", "battery_soc", "estimated_charging_time"], 0x503: ["requested_charging_mode", "ev_connector_latch_status"],
+    0x505: ["battery_voltage", "battery_current"] };
+  const CHK = { 0x508: ["ev_incompatibility", "wait_for_authentication", "ev_authentication_status", "ev_supply_equipment_stop_control", "ev_supply_equipment_status",
+    "ev_supply_equipment_ready", "evse_charging_disable", "request_to_unlock_latch", "rated_dc_output_voltage", "available_dc_output_current", "confirmed_dc_output_voltage_limit"],
+    0x509: ["available_dc_output_power", "dc_output_voltage", "dc_output_current"], 0x50A: ["safe_to_unlatch_connector"] };
   $("kvEv").innerHTML = kv([0x500, 0x501, 0x503, 0x505], pick(EVK));
   $("kvCh").innerHTML = kv([0x508, 0x509, 0x50A], pick(CHK));"""),
  ("`<p class=\"small\">No frames yet: the bus is silent until the connector is plugged in (state A).</p>`",

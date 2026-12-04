@@ -30,7 +30,7 @@ variables
   long  gVinFrames;                 // 588H-58AH frames counted while gMeasure = 2
   long  g508Count;                  // 508H frames received (to know that $ values are from the new session)
   // event capture
-  dword gTEnable, gTReady;          // first EV_ChargingEnabled = 1 and first SE_Ready = 1 (10 us units)
+  dword gTEnable, gTReady;          // first ev_charging_enabled = 1 and first ev_supply_equipment_ready = 1 (10 us units)
   int   gUnlatchSeen, gSafeAtUnlatch, gLastLatch, gLastSafe;
   char  gTxt[200];
 }
@@ -40,16 +40,16 @@ long nowMs() { return timeNow() / 100; }
 
 float sigVal(int w)
 {
-  if (w == W_INCOMPAT) return $SE_EVIncompatibility;
-  if (w == W_AUTH)     return $SE_EVAuthStatus;
-  if (w == W_STATUS)   return $SE_Status;
-  if (w == W_READY)    return $SE_Ready;
-  if (w == W_SAFE)     return $SE_SafeToUnlatch;
-  if (w == W_CANFAIL)  return $SE_CANCommFail;
-  if (w == W_SCD)      return $SE_ShortCircuitFail;
-  if (w == W_LATCH)    return $EV_ConnectorLatchStatus;
-  if (w == W_ENABLED)  return $EV_ChargingEnabled;
-  if (w == W_STOPCTL)  return $SE_StopControl;
+  if (w == W_INCOMPAT) return $ev_incompatibility;
+  if (w == W_AUTH)     return $ev_authentication_status;
+  if (w == W_STATUS)   return $ev_supply_equipment_status;
+  if (w == W_READY)    return $ev_supply_equipment_ready;
+  if (w == W_SAFE)     return $safe_to_unlatch_connector;
+  if (w == W_CANFAIL)  return $can_comm_fail;
+  if (w == W_SCD)      return $short_circuit_detected;
+  if (w == W_LATCH)    return $ev_connector_latch_status;
+  if (w == W_ENABLED)  return $ev_charging_enabled;
+  if (w == W_STOPCTL)  return $ev_supply_equipment_stop_control;
   if (w == W_STATE)    return getValue(EnvEVSE_State);
   if (w == W_ERR)      return getValue(EnvEVSE_ErrorCode);
   if (w == W_OUTI)     return getValue(EnvEVSE_OutI);
@@ -125,22 +125,22 @@ void cyc(int k, dword t)
 }
 
 // ===================================================================================================== bus observers
-on message EV_500_Param1   { cyc(0, this.time); if (this.EV_ChargingEnabled == 1 && gTEnable == 0) gTEnable = this.time; }
-on message EV_501_Param2   { cyc(1, this.time); }
-on message EV_503_Param4
+on message ev_param_1   { cyc(0, this.time); if (this.ev_charging_enabled == 1 && gTEnable == 0) gTEnable = this.time; }
+on message ev_param_2   { cyc(1, this.time); }
+on message ev_param_4
 {
   cyc(2, this.time);
-  if (gLastLatch == 1 && this.EV_ConnectorLatchStatus == 0) { gUnlatchSeen = 1; gSafeAtUnlatch = gLastSafe; }
-  gLastLatch = this.EV_ConnectorLatchStatus;
+  if (gLastLatch == 1 && this.ev_connector_latch_status == 0) { gUnlatchSeen = 1; gSafeAtUnlatch = gLastSafe; }
+  gLastLatch = this.ev_connector_latch_status;
 }
-on message EV_505_Param6   { cyc(3, this.time); }
-on message EVSE_508_Param1 { g508Count++; cyc(4, this.time); if (this.SE_Ready == 1 && gTReady == 0) gTReady = this.time; }
-on message EVSE_509_Param2 { cyc(5, this.time); }
-on message EVSE_50A_Param4 { cyc(6, this.time); gLastSafe = this.SE_SafeToUnlatch; }
-on message EVSE_510_Param3 { cyc(7, this.time); }
-on message EV_588_VIN1     { if (gMeasure == 2) gVinFrames++; }
-on message EV_589_VIN2     { if (gMeasure == 2) gVinFrames++; }
-on message EV_58A_VIN3     { if (gMeasure == 2) gVinFrames++; }
+on message ev_param_6   { cyc(3, this.time); }
+on message se_param_1 { g508Count++; cyc(4, this.time); if (this.ev_supply_equipment_ready == 1 && gTReady == 0) gTReady = this.time; }
+on message se_param_2 { cyc(5, this.time); }
+on message se_param_4 { cyc(6, this.time); gLastSafe = this.safe_to_unlatch_connector; }
+on message se_param_3 { cyc(7, this.time); }
+on message ev_vin_wmi     { if (gMeasure == 2) gVinFrames++; }
+on message ev_vin_vds     { if (gMeasure == 2) gVinFrames++; }
+on message ev_vin_vis     { if (gMeasure == 2) gVinFrames++; }
 
 // ===================================================================================================== test cases
 testcase TC01_Handshake_CycleTimes()
@@ -165,10 +165,10 @@ testcase TC01_Handshake_CycleTimes()
              k, gCount[k], gMinD[k] / 100.0, gMaxD[k] / 100.0);
     chk(ok, "TC01.2", gTxt);
   }
-  snprintf(gTxt, elcount(gTxt), "Rated DC voltage %.1f V, available current %.1f A, available power %.0f W", $SE_RatedDCVoltage, $SE_AvailDCCurrent, $SE_AvailDCPower);
-  chk($SE_RatedDCVoltage > 119.9 && $SE_RatedDCVoltage < 120.1 && $SE_AvailDCCurrent <= 20.0 && $SE_AvailDCPower == 900, "TC01.3", gTxt);
-  snprintf(gTxt, elcount(gTxt), "Capability DC = %d, AC = %d; confirmed voltage limit %.1f V (EV limit 60.0 V)", (int)$SE_DCChargingCapability, (int)$SE_ACChargingCapability, $SE_ConfirmedDCVoltLimit);
-  chk($SE_DCChargingCapability == 1 && $SE_ACChargingCapability == 0 && $SE_ConfirmedDCVoltLimit > 59.9 && $SE_ConfirmedDCVoltLimit < 60.1, "TC01.4", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Rated DC voltage %.1f V, available current %.1f A, available power %.0f W", $rated_dc_output_voltage, $available_dc_output_current, $available_dc_output_power);
+  chk($rated_dc_output_voltage > 119.9 && $rated_dc_output_voltage < 120.1 && $available_dc_output_current <= 20.0 && $available_dc_output_power == 900, "TC01.3", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Capability DC = %d, AC = %d; confirmed voltage limit %.1f V (EV limit 60.0 V)", (int)$dc_charging_capability, (int)$ac_charging_capability, $confirmed_dc_output_voltage_limit);
+  chk($dc_charging_capability == 1 && $ac_charging_capability == 0 && $confirmed_dc_output_voltage_limit > 59.9 && $confirmed_dc_output_voltage_limit < 60.1, "TC01.4", gTxt);
 }
 
 testcase TC02_PairedVIN_Authentication()
@@ -181,7 +181,7 @@ testcase TC02_PairedVIN_Authentication()
   d = waitFor(W_AUTH, 2, 5000);
   snprintf(gTxt, elcount(gTxt), "Authentication status = Success %d ms after plug-in (limit 5000 ms)", d);
   chk(d >= 0, "TC02.1", gTxt);
-  chk($SE_WaitForAuth == 1, "TC02.2", "EVSE indicates Wait_For_Auth (508H b3 = 1)");
+  chk($wait_for_authentication == 1, "TC02.2", "EVSE indicates Wait_For_Auth (508H b3 = 1)");
   testWaitForTimeout(300);
   gVinFrames = 0; gMeasure = 2;
   testWaitForTimeout(1000);
@@ -205,7 +205,7 @@ testcase TC03_EnergyTransfer_Limits()
   iMax = 0; pMax = 0; okI = 1; okP = 1;
   for (n = 0; n < 100; n++)
   {
-    i = $SE_DCOutputCurrent; p = $SE_DCOutputVoltage * $SE_DCOutputCurrent;
+    i = $dc_output_current; p = $dc_output_voltage * $dc_output_current;
     if (i > iMax) iMax = i;
     if (p > pMax) pMax = p;
     if (i > 20.05) okI = 0;
@@ -245,7 +245,7 @@ testcase TC05_UnknownVIN_OwnerApproves()
   d = waitFor(W_AUTH, 3, 5000);
   snprintf(gTxt, elcount(gTxt), "Authentication status = In_Progress after %d ms", d);   chk(d >= 0, "TC05.1", gTxt);
   testWaitForTimeout(10000);
-  chk($SE_EVAuthStatus == 3 && $SE_Status == 0, "TC05.2", "After 10 s without approval: still In_Progress, no energy transfer");
+  chk($ev_authentication_status == 3 && $ev_supply_equipment_status == 0, "TC05.2", "After 10 s without approval: still In_Progress, no energy transfer");
   putValue(EnvEVSE_Approve, 1);
   d = waitFor(W_AUTH, 2, 1000);
   snprintf(gTxt, elcount(gTxt), "Authentication status = Success %d ms after approval (limit 1000 ms)", d);  chk(d >= 0, "TC05.3", gTxt);
@@ -297,8 +297,8 @@ testcase TC08_WrongProtocol()
   putValue(EnvEV_Fault, 3);
   plugIn();
   testWaitForTimeout(7000);
-  snprintf(gTxt, elcount(gTxt), "Incompatibility = %d, error code %d, status %d", (int)$SE_EVIncompatibility, (int)getValue(EnvEVSE_ErrorCode), (int)$SE_Status);
-  chk($SE_EVIncompatibility == 1 && getValue(EnvEVSE_ErrorCode) == 306 && $SE_Status == 0, "TC08.1", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Incompatibility = %d, error code %d, status %d", (int)$ev_incompatibility, (int)getValue(EnvEVSE_ErrorCode), (int)$ev_supply_equipment_status);
+  chk($ev_incompatibility == 1 && getValue(EnvEVSE_ErrorCode) == 306 && $ev_supply_equipment_status == 0, "TC08.1", gTxt);
   putValue(EnvEV_Fault, 0);
 }
 
@@ -311,8 +311,8 @@ testcase TC09_ShortCircuitTestFail()
   putValue(EnvEVSE_Fault, 2);
   plugIn();
   d = waitFor(W_SCD, 1, 10000);
-  snprintf(gTxt, elcount(gTxt), "ShortCircuitFail set after %d ms; error code %d; status %d", d, (int)getValue(EnvEVSE_ErrorCode), (int)$SE_Status);
-  chk(d >= 0 && getValue(EnvEVSE_ErrorCode) == 207 && $SE_Status == 0, "TC09.1", gTxt);
+  snprintf(gTxt, elcount(gTxt), "ShortCircuitFail set after %d ms; error code %d; status %d", d, (int)getValue(EnvEVSE_ErrorCode), (int)$ev_supply_equipment_status);
+  chk(d >= 0 && getValue(EnvEVSE_ErrorCode) == 207 && $ev_supply_equipment_status == 0, "TC09.1", gTxt);
   putValue(EnvEVSE_Fault, 0);
 }
 
@@ -327,8 +327,8 @@ testcase TC10_Derating_LowMains()
   putValue(EnvEVSE_SupplyV, 185);
   testWaitForTimeout(1000);
   p = getValue(EnvEVSE_OutP);
-  snprintf(gTxt, elcount(gTxt), "Output power %.0f W at 185 V (limit 838 W); advertised %.0f W", p, $SE_AvailDCPower);
-  chk(p <= 840 && $SE_AvailDCPower < 900, "TC10.1", gTxt);
+  snprintf(gTxt, elcount(gTxt), "Output power %.0f W at 185 V (limit 838 W); advertised %.0f W", p, $available_dc_output_power);
+  chk(p <= 840 && $available_dc_output_power < 900, "TC10.1", gTxt);
 }
 
 testcase TC11_Stop_FromCharger()
@@ -393,8 +393,8 @@ testcase TC14_PP_R_Open()
   putValue(EnvEVSE_Fault, 6);
   putValue(EnvEV_Plugged, 1);
   testWaitForTimeout(3000);
-  snprintf(gTxt, elcount(gTxt), "State %d (0 = A), output current %.1f A, Ready %d", (int)getValue(EnvEVSE_State), getValue(EnvEVSE_OutI), (int)$SE_Ready);
-  chk(getValue(EnvEVSE_State) == 0 && getValue(EnvEVSE_OutI) == 0 && $SE_Ready == 0, "TC14.1", gTxt);
+  snprintf(gTxt, elcount(gTxt), "State %d (0 = A), output current %.1f A, Ready %d", (int)getValue(EnvEVSE_State), getValue(EnvEVSE_OutI), (int)$ev_supply_equipment_ready);
+  chk(getValue(EnvEVSE_State) == 0 && getValue(EnvEVSE_OutI) == 0 && $ev_supply_equipment_ready == 0, "TC14.1", gTxt);
   putValue(EnvEVSE_Fault, 0);
 }
 
@@ -411,8 +411,8 @@ testcase TC15_EV_Contactor_Opens()
   snprintf(gTxt, elcount(gTxt), "E308 %d ms after the contactor opened (limit 30 ms)", d);
   chk(d >= 0 && d <= 30, "TC15.1", gTxt);
   testWaitForTimeout(300);
-  snprintf(gTxt, elcount(gTxt), "EVSE state %d (10 / 11 = error shutdown / hold); 508H ChargingSysError %d", (int)getValue(EnvEVSE_State), (int)$SE_ChargingSysError);
-  chk(getValue(EnvEVSE_State) >= 10 && $SE_ChargingSysError == 1, "TC15.2", gTxt);
+  snprintf(gTxt, elcount(gTxt), "EVSE state %d (10 / 11 = error shutdown / hold); 508H ChargingSysError %d", (int)getValue(EnvEVSE_State), (int)$charging_system_error);
+  chk(getValue(EnvEVSE_State) >= 10 && $charging_system_error == 1, "TC15.2", gTxt);
   putValue(EnvEV_Fault, 0);
 }
 
@@ -424,8 +424,8 @@ testcase TC16_Standard_EV_Needs_CP()
   putValue(EnvEV_Fault, 5);
   putValue(EnvEV_Plugged, 1);
   testWaitForTimeout(8000);
-  snprintf(gTxt, elcount(gTxt), "After 8 s: state %d (0 = A), Ready %d, output current %.1f A", (int)getValue(EnvEVSE_State), (int)$SE_Ready, getValue(EnvEVSE_OutI));
-  chk(getValue(EnvEVSE_State) == 0 && $SE_Ready == 0 && getValue(EnvEVSE_OutI) == 0, "TC16.1", gTxt);
+  snprintf(gTxt, elcount(gTxt), "After 8 s: state %d (0 = A), Ready %d, output current %.1f A", (int)getValue(EnvEVSE_State), (int)$ev_supply_equipment_ready, getValue(EnvEVSE_OutI));
+  chk(getValue(EnvEVSE_State) == 0 && $ev_supply_equipment_ready == 0 && getValue(EnvEVSE_OutI) == 0, "TC16.1", gTxt);
   putValue(EnvEV_Fault, 0);
 }
 

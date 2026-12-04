@@ -97,9 +97,9 @@ const CANSim = (() => {
     }
     // ---------- timeline (ideal: fixed reaction times, no faults, no jitter)
     let T = { plug: 2.0, chg0: 0 }, k = 0, tEnd = Infinity;
-    go(0, "A", "Power ON: AC power available, self-test passed → Idle. The EVSE transmits first: 0x508 EVSE_508_Param1 (SE_EVIncompatibility = 1 Incompatible, " +
-               "SE_WaitForAuth = 1, SE_EVAuthStatus = 0 Pending, SE_ChargingDisable = 1 Disabled), 0x509 EVSE_509_Param2 (SE_AvailDCPower = 15 → 750 W), " +
-               "0x510 and 0x50A EVSE_50A_Param4 (SE_DCChargingCapability = 1, SE_SafeToUnlatch = 1) every 100 ms; 0x584–0x587 every 1 s. " +
+    go(0, "A", "Power ON: AC power available, self-test passed → Idle. The EVSE transmits first: 0x508 se_param_1 (ev_incompatibility = 1 Incompatible, " +
+               "wait_for_authentication = 1, ev_authentication_status = 0 Pending, evse_charging_disable = 1 Disabled), 0x509 se_param_2 (available_dc_output_power = 15 → 750 W), " +
+               "0x510 and 0x50A se_param_4 (dc_charging_capability = 1, safe_to_unlatch_connector = 1) every 100 ms; 0x584–0x587 every 1 s. " +
                "No scooter is on the bus yet, so nobody ACKs these frames (shown here as sent; the real controller goes error-passive or uses one-shot mode)");
     while (true) {
       const t = +(k * DT).toFixed(2); const at = x => x !== undefined && t >= x - 1e-6;
@@ -110,61 +110,61 @@ const CANSim = (() => {
       if (S_ === "A" && at(T.plug) && !m.evTx) { m.pp = 1; m.evTx = true; m.vinTx = true;
         ev(t, "Scooter connected: its PP-Detect sees PP-R 150 Ω and it starts 0x500–0x505 and 0x580–0x583 every 100 ms, VIN in 0x588–0x58A. The charger has no CP and no PP sense"); T.det = +(t + 0.10).toFixed(2); }
       if (S_ === "A" && at(T.det)) {
-        go(t, "B1", "First 0x500 EV_500_Param1 received → EV detected. Charger temperature below threshold"); T.hs = +(t + 0.10).toFixed(2); }
+        go(t, "B1", "First 0x500 ev_param_1 received → EV detected. Charger temperature below threshold"); T.hs = +(t + 0.10).toFixed(2); }
       if (S_ === "B1" && at(T.hs)) {
-        go(t, "B2", `Compatibility check (6 s): 0x501 EV_ControlProtocolNum = 1 Version_2 · 0x503 EV_ReqChargingMode = 1 DC_Charging · 0x500 EV_DCVoltageLimit ${p.vLim.toFixed(1)} V ≤ 0x508 SE_RatedDCVoltage ${V_RATED.toFixed(1)} V`); T.cmp = +(t + 0.10).toFixed(2); }
+        go(t, "B2", `Compatibility check (6 s): 0x501 control_protocol_number = 1 Version_2 · 0x503 requested_charging_mode = 1 DC_Charging · 0x500 dc_output_voltage_limit_parameter ${p.vLim.toFixed(1)} V ≤ 0x508 rated_dc_output_voltage ${V_RATED.toFixed(1)} V`); T.cmp = +(t + 0.10).toFixed(2); }
       if (S_ === "B2" && at(T.cmp)) { m.incompat = false; m.confVlim = p.vLim; m.iAdv = r1(Math.min(I_RATED, P_RATED / vTerm(0))); m.auth = 3;
-        go(t, "B2A", `Compatible → SE_EVIncompatibility = 0 Compatible · SE_ConfirmedDCVoltLimit = ${p.vLim.toFixed(1)} V · SE_AvailDCCurrent = ${m.iAdv.toFixed(1)} A (750 W ÷ ${vTerm(0).toFixed(1)} V) · SE_EVAuthStatus = 3 In_Progress`); T.vin = +(t + 0.10).toFixed(2); }
+        go(t, "B2A", `Compatible → ev_incompatibility = 0 Compatible · confirmed_dc_output_voltage_limit = ${p.vLim.toFixed(1)} V · available_dc_output_current = ${m.iAdv.toFixed(1)} A (750 W ÷ ${vTerm(0).toFixed(1)} V) · ev_authentication_status = 3 In_Progress`); T.vin = +(t + 0.10).toFixed(2); }
       if (S_ === "B2A" && at(T.vin) && !T.vinChk) { T.vinChk = 1;
-        ev(t, `VIN ${VIN} read from 0x588 EV_588_VIN1 (WMI ${VIN.slice(0, 3)}) · 0x589 EV_589_VIN2 (VDS ${VIN.slice(3, 9)}) · 0x58A EV_58A_VIN3 (VIS ${VIN.slice(9)}); found in the paired list`); T.ok = +(t + 0.30).toFixed(2); }
+        ev(t, `VIN ${VIN} read from 0x588 ev_vin_wmi (WMI ${VIN.slice(0, 3)}) · 0x589 ev_vin_vds (VDS ${VIN.slice(3, 9)}) · 0x58A ev_vin_vis (VIS ${VIN.slice(9)}); found in the paired list`); T.ok = +(t + 0.30).toFixed(2); }
       if (S_ === "B2A" && at(T.ok) && m.auth === 3) { m.auth = 2; m.sessVin = VIN;
-        ev(t, "SE_EVAuthStatus = 2 Success (60 s limit); the scooter stops sending 0x588–0x58A (sent only until authentication is complete)"); T.vinOff = +(t + 0.10).toFixed(2); T.b3 = +(t + 0.30).toFixed(2); }
+        ev(t, "ev_authentication_status = 2 Success (60 s limit); the scooter stops sending 0x588–0x58A (sent only until authentication is complete)"); T.vinOff = +(t + 0.10).toFixed(2); T.b3 = +(t + 0.30).toFixed(2); }
       if (T.vinOff && at(T.vinOff) && m.vinTx) { m.vinTx = false; T.vinOff = 0; }
       if (S_ === "B2A" && at(T.b3)) { m.evLatch = true;
-        go(t, "B3", "Latching: the scooter drives its latch → 0x503 EV_ConnectorLatchStatus = 1 Latched (5 s limit)"); T.en = +(t + 0.10).toFixed(2); }
+        go(t, "B3", "Latching: the scooter drives its latch → 0x503 ev_connector_latch_status = 1 Latched (5 s limit)"); T.en = +(t + 0.10).toFixed(2); }
       // ---- 2. permission, safety checks, start (also the resume path)
       if (S_ === "B3" && at(T.en)) { m.enabled = true; m.stop = false;
-        go(t, "B4", "Permission: 0x500 EV_ChargingEnabled = 1 Enabled, EV_ChargingPosition = 0 Appropriate_Position; no charger fault (SE_ChargingSysError = 0). SE_ChargingDisable stays 1 until D2"); T.d1 = +(t + 0.05).toFixed(2); }
+        go(t, "B4", "Permission: 0x500 ev_charging_enabled = 1 Enabled, ev_charging_position = 0 Appropriate_Position; no charger fault (charging_system_error = 0). evse_charging_disable stays 1 until D2"); T.d1 = +(t + 0.05).toFixed(2); }
       if (S_ === "B4" && at(T.d1)) { m.vOut = V_OCV_TEST;
-        go(t, `D1`, `Safety checks with the scooter contactor open: the EVSE turns on ${V_OCV_TEST} V no-load (OCV) and runs the short-circuit test (up to 3 tries); 0x500 EV_ReqDCCurrent = 0 A`); T.d1b = +(t + 1.0).toFixed(2); }
+        go(t, `D1`, `Safety checks with the scooter contactor open: the EVSE turns on ${V_OCV_TEST} V no-load (OCV) and runs the short-circuit test (up to 3 tries); 0x500 requested_dc_output_current = 0 A`); T.d1b = +(t + 1.0).toFixed(2); }
       if (S_ === "D1" && at(T.d1b) && !T.d1ok) { T.d1ok = 1; m.vOut = 0;
-        ev(t, `${V_OCV_TEST} V reached with no current → no short circuit (SE_ShortCircuitFail = 0 Error_Free); polarity and insulation OK; test voltage off`); T.d2 = +(t + 0.5).toFixed(2); }
+        ev(t, `${V_OCV_TEST} V reached with no current → no short circuit (short_circuit_detected = 0 Error_Free); polarity and insulation OK; test voltage off`); T.d2 = +(t + 0.5).toFixed(2); }
       if (S_ === "D1" && T.d1ok && at(T.d2)) { m.ready = true; m.disable = false; m.safe = false;
-        go(t, "D2", "Start: SE_ChargingDisable = 0 Enabled · SE_Ready = 1 Ready · 0x50A SE_SafeToUnlatch = 0 Keep_Latched"); T.cont = +(t + 0.30).toFixed(2); }
+        go(t, "D2", "Start: evse_charging_disable = 0 Enabled · ev_supply_equipment_ready = 1 Ready · 0x50A safe_to_unlatch_connector = 0 Keep_Latched"); T.cont = +(t + 0.30).toFixed(2); }
       if (S_ === "D2" && at(T.cont) && !m.evCont) { m.evCont = true;
-        ev(t, `The scooter sees SE_Ready = 1 and closes its battery contactor; 0x505 EV_BMSBattVoltage = ${vTerm(0).toFixed(1)} V`); T.match = +(t + 0.10).toFixed(2); }
+        ev(t, `The scooter sees ev_supply_equipment_ready = 1 and closes its battery contactor; 0x505 battery_voltage = ${vTerm(0).toFixed(1)} V`); T.match = +(t + 0.10).toFixed(2); }
       if (S_ === "D2" && m.evCont && at(T.match) && !m.relays) { m.vOut = vTerm(0); m.relays = true; m.status = true; m.iReq = Math.min(p.iBms, m.iAdv); T.atSet = 0;
-        go(t, "D3", `Output matched to EV_BMSBattVoltage (${m.vOut.toFixed(1)} V) and switched on → SE_Status = 1 Charging; the scooter raises EV_ReqDCCurrent to ${m.iReq.toFixed(1)} A; current ramps at 20 A/s`); }
+        go(t, "D3", `Output matched to battery_voltage (${m.vOut.toFixed(1)} V) and switched on → ev_supply_equipment_status = 1 Charging; the scooter raises requested_dc_output_current to ${m.iReq.toFixed(1)} A; current ramps at 20 A/s`); }
       if (S_ === "D3" && !T.atSet && m.iOut > 0 && Math.abs(m.iOut - Math.min(m.iReq, m.iAdv, P_RATED / Math.max(m.vOut, 1))) < 0.05) { T.atSet = 1;
-        ev(t, `Current at set-point ${m.iOut.toFixed(1)} A (${(m.iOut * m.vOut).toFixed(0)} W, limited to 750 W = SE_AvailDCPower 15 × 50 W)`); }
+        ev(t, `Current at set-point ${m.iOut.toFixed(1)} A (${(m.iOut * m.vOut).toFixed(0)} W, limited to 750 W = available_dc_output_power 15 × 50 W)`); }
       // ---- 3. key-ON pause and resume
       if (S_ === "PAUSE") {
         if (m.iOut < 1 && m.relays) { m.relays = false; m.status = false; m.ready = false; m.disable = true; T.pOff = 1;
-          ev(t, "I < 1 A → output off: SE_Status = 0 Standby · SE_Ready = 0 Not_Ready · SE_ChargingDisable = 1 Disabled; output discharging"); T.pOpen = +(t + 0.2).toFixed(2); T.pCan = +(t + 0.6).toFixed(2); }
-        if (T.pOpen && at(T.pOpen)) { T.pOpen = 0; m.evCont = false; m.stopCtl = false; ev(t, "The scooter opens its charging contactor; SE_StopControl back to 0 Operating"); }
-        if (T.pOff && !m.safe && m.vOut <= 10) { m.safe = true; T.pOff = 0; ev(t, `Output ${m.vOut.toFixed(0)} V, I = 0 → 0x50A SE_SafeToUnlatch = 1 Safe_To_Unlatch. The scooter keeps the connector latched`); }
+          ev(t, "I < 1 A → output off: ev_supply_equipment_status = 0 Standby · ev_supply_equipment_ready = 0 Not_Ready · evse_charging_disable = 1 Disabled; output discharging"); T.pOpen = +(t + 0.2).toFixed(2); T.pCan = +(t + 0.6).toFixed(2); }
+        if (T.pOpen && at(T.pOpen)) { T.pOpen = 0; m.evCont = false; m.stopCtl = false; ev(t, "The scooter opens its charging contactor; ev_supply_equipment_stop_control back to 0 Operating"); }
+        if (T.pOff && !m.safe && m.vOut <= 10) { m.safe = true; T.pOff = 0; ev(t, `Output ${m.vOut.toFixed(0)} V, I = 0 → 0x50A safe_to_unlatch_connector = 1 Safe_To_Unlatch. The scooter keeps the connector latched`); }
         if (T.pCan && at(T.pCan)) { T.pCan = 0; m.evTx = false; m.vinTx = false;
-          ev(t, `Key still ON: the scooter's charging CAN stops (0x500–0x505 silent). The EVSE keeps transmitting; session kept (VIN, ${m.kwh.toFixed(3)} kWh); SE_EVAuthStatus stays 2 Success; resume window running (TBC)`); T.kOff = +(t + PAUSE_S).toFixed(2); }
+          ev(t, `Key still ON: the scooter's charging CAN stops (0x500–0x505 silent). The EVSE keeps transmitting; session kept (VIN, ${m.kwh.toFixed(3)} kWh); ev_authentication_status stays 2 Success; resume window running (TBC)`); T.kOff = +(t + PAUSE_S).toFixed(2); }
         if (T.kOff && at(T.kOff)) { T.kOff = 0; m.evTx = true; m.vinTx = true; m.stop = false; m.enabled = false;
           ev(t, "Key OFF: the scooter restarts its charging CAN, VIN in 0x588–0x58A"); T.vChk = +(t + 0.25).toFixed(2); }
         if (T.vChk && at(T.vChk)) { T.vChk = 0; T.d1ok = 0;
-          go(t, "B3", `VIN ${VIN} = VIN of the paused session → resume without re-authentication (SE_EVAuthStatus stays 2). Latch check: 0x503 EV_ConnectorLatchStatus = 1 Latched`); T.vinOff = +(t + 0.10).toFixed(2); T.en = +(t + 0.10).toFixed(2); }
+          go(t, "B3", `VIN ${VIN} = VIN of the paused session → resume without re-authentication (ev_authentication_status stays 2). Latch check: 0x503 ev_connector_latch_status = 1 Latched`); T.vinOff = +(t + 0.10).toFixed(2); T.en = +(t + 0.10).toFixed(2); }
       }
       // ---- 4. end of charge: ramp-down, output off, latched until key ON, unplug, back to idle
       if (S_ === "D4") {
         if (m.iOut < 1 && m.relays) { m.relays = false; m.status = false; m.ready = false;
-          ev(t, "I < 1 A → output off (D4): SE_Status = 0 Standby, SE_Ready = 0 Not_Ready; output discharging"); T.evOpen = +(t + 0.3).toFixed(2); }
-        if (T.evOpen && at(T.evOpen) && m.evCont) { m.evCont = false; m.enabled = false; ev(t, "The scooter opens its contactor; 0x500 EV_ChargingEnabled = 0 Disabled"); }
+          ev(t, "I < 1 A → output off (D4): ev_supply_equipment_status = 0 Standby, ev_supply_equipment_ready = 0 Not_Ready; output discharging"); T.evOpen = +(t + 0.3).toFixed(2); }
+        if (T.evOpen && at(T.evOpen) && m.evCont) { m.evCont = false; m.enabled = false; ev(t, "The scooter opens its contactor; 0x500 ev_charging_enabled = 0 Disabled"); }
         if (!m.evCont && T.evOpen && m.vOut <= 10 && at(+(T.evOpen + 0.2).toFixed(2))) { m.disable = true; m.safe = true; m.unlock = false; m.stopCtl = false;
-          go(t, "E1", `Charge complete (E1): SE_ChargingDisable = 1 Disabled · SE_SafeToUnlatch = 1 Safe_To_Unlatch · SE_ReqUnlockLatch = 0 No_Request → the connector stays latched until key ON. Session stored: ${m.kwh.toFixed(3)} kWh`); T.kon = +(t + KEY_END_S).toFixed(2); }
+          go(t, "E1", `Charge complete (E1): evse_charging_disable = 1 Disabled · safe_to_unlatch_connector = 1 Safe_To_Unlatch · request_to_unlock_latch = 0 No_Request → the connector stays latched until key ON. Session stored: ${m.kwh.toFixed(3)} kWh`); T.kon = +(t + KEY_END_S).toFixed(2); }
       }
       if (S_ === "E1" && at(T.kon)) { m.evLatch = false; m.stop = false;
-        go(t, "UNLATCH", "Key ON (user): the scooter unlatches itself → 0x503 EV_ConnectorLatchStatus = 0 Unlatched (the charger never sent an unlock request)"); T.unplug = +(t + 3.0).toFixed(2); }
+        go(t, "UNLATCH", "Key ON (user): the scooter unlatches itself → 0x503 ev_connector_latch_status = 0 Unlatched (the charger never sent an unlock request)"); T.unplug = +(t + 3.0).toFixed(2); }
       if (S_ === "UNLATCH" && at(T.unplug) && m.evTx) { m.pp = 0; m.evTx = false;
         ev(t, "User unplugs; the scooter's CAN stops. With no PP sense the charger waits for 1.2 s without 0x500"); T.gone = +(t + 1.2).toFixed(2); }
       if (S_ === "UNLATCH" && at(T.gone)) {
         Object.assign(m, { incompat: true, auth: 0, confVlim: 6553.5, iAdv: I_RATED, disable: true, safe: true, ready: false, status: false, stopCtl: false, sessVin: null });
-        go(t, "A ", "No 0x500 for 1.2 s → back to Idle. The EVSE keeps transmitting its standby frames (SE_EVIncompatibility = 1, SE_EVAuthStatus = 0 Pending, SE_ConfirmedDCVoltLimit = Not_Available)"); tEnd = +(t + 2.0).toFixed(2); }
+        go(t, "A ", "No 0x500 for 1.2 s → back to Idle. The EVSE keeps transmitting its standby frames (ev_incompatibility = 1, ev_authentication_status = 0 Pending, confirmed_dc_output_voltage_limit = Not_Available)"); tEnd = +(t + 2.0).toFixed(2); }
       // ---- EV BMS (every 100 ms at +50 ms offset, before its frames)
       if (ms === 50 && STATES[m.st] === "D3") {
         const vt = vTerm(m.iOut);
@@ -172,11 +172,11 @@ const CANSim = (() => {
         const iCv = (p.vCv - ocvOf(p, m.soc) - m.vp) / p.R0;
         let ir = Math.max(0, Math.floor(Math.min(iCc, iCv) * 10) / 10);
         if (keyOn && !T.keyDone && m.soc >= keySoc) { T.keyDone = 1; m.stop = true; m.enabled = false; ir = 0; m.stopCtl = true; m.ramp = 200;
-          go(t, "PAUSE", `Key ON at SoC ${(m.soc * 100).toFixed(1)} % (user): 0x500 EV_ChargingStopControl = 1 After_Transition · EV_ChargingEnabled = 0 · EV_ReqDCCurrent → 0; charger SE_StopControl = 1 Shutdown_Or_Stop; ramp-down 200 A/s`); }
+          go(t, "PAUSE", `Key ON at SoC ${(m.soc * 100).toFixed(1)} % (user): 0x500 ev_charging_stop_control = 1 After_Transition · ev_charging_enabled = 0 · requested_dc_output_current → 0; charger ev_supply_equipment_stop_control = 1 Shutdown_Or_Stop; ramp-down 200 A/s`); }
         else {
           if (!m.cv && iCv < iCc) { m.cv = true; ev(t, `CV phase: terminal ${p.vCv.toFixed(1)} V reached at SoC ${(m.soc * 100).toFixed(1)} %; current tapers`); }
           if (m.cv && ir <= p.iTerm) { m.stop = true; ir = 0; m.tStop = t; T.stop0 = t; m.stopCtl = true; m.ramp = 100;
-            go(t, "D4", `Battery full: 0x501 EV_BatterySoC = 100 % · 0x500 EV_ChargingStopControl = 1 After_Transition · EV_ReqDCCurrent = 0 → SE_StopControl = 1 Shutdown_Or_Stop; ramp-down ≥ 100 A/s`); }
+            go(t, "D4", `Battery full: 0x501 battery_soc = 100 % · 0x500 ev_charging_stop_control = 1 After_Transition · requested_dc_output_current = 0 → ev_supply_equipment_stop_control = 1 Shutdown_Or_Stop; ramp-down ≥ 100 A/s`); }
         }
         m.iReq = ir;
       }
