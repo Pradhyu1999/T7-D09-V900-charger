@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ideal CAN Session Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bench-instrument calm; every number is something the bus actually carried.
+   IDEA: a CAN analyser on the bench between the scooter and the V900 (no CP, no PP sense) charger: traffic view, trace window, frame decoder.
+   PICTURE: the two nodes joined by the bus, one track per message ID, frames travelling in their real direction and order.
+   COLOUR and TYPE: white / ink with signal green for charger frames and deep blue for scooter frames; Space Grotesk, Inter, JetBrains Mono for bytes.
+   LAYOUT: green title band; traffic picture with transport controls; trace beside decoder; signals and chart; message table, events, export. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2ec);--mist:light-dark(#eafaf2,#0c2016);--line:light-dark(#d5e2dc,#1e3a2c);
+--muted:light-dark(#56615c,#9db3a9);--chg:light-dark(#00a862,#2fd28a);--ev:light-dark(#2457d6,#82a6ff);--chgS:light-dark(#d6f5e6,#0f3a25);--evS:light-dark(#dfe7fb,#16264d);--card:light-dark(#ffffff,#0a1a12)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4.2vw,46px)}h2{font-size:22px;margin-bottom:12px}
+.mono,code{font-family:"JetBrains Mono",ui-monospace,monospace}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.top{background:#00a862;color:#0b0b10}.top p{margin:8px 0 0;max-width:70ch}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:18px}.kpi b{display:block;font:600 26px/1.1 "Space Grotesk",sans-serif;white-space:nowrap}.kpi span{font-size:13px}
+.scene{background:var(--mist);padding-top:18px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+button,select,input[type=range]{font:500 15px Inter,sans-serif;color:var(--ink)}
+button,select{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid var(--ev);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:96px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.chip{flex:none;min-height:38px;padding:0 10px;font-size:13px;border-radius:19px}
+.chip.on{background:var(--ink);color:var(--bg)}
+.scrub{width:100%;accent-color:var(--chg);height:30px}
+.fig{position:relative;height:330px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+#bus{font-family:Inter,system-ui,sans-serif}#bus .m{font-family:"JetBrains Mono",ui-monospace,monospace}#bus .g{font-family:"Space Grotesk",Inter,sans-serif}
+.now{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-top:10px;font-size:15px}.now b{font-family:"Space Grotesk",Inter,sans-serif;font-size:20px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.trace .row{display:grid;grid-template-columns:7.2em 4.6em 3.4em 15.5em minmax(0,1fr);gap:8px;padding:5px 6px;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer;align-items:baseline}
+.trace .row.h{font-weight:600;cursor:default;color:var(--muted)}.trace .row.sel{background:var(--mist)}
+.trace .num,.trace .dlc{text-align:right;white-space:nowrap}.trace .dec{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{display:inline-block;font:600 12px Inter;padding:1px 6px;border-radius:6px;color:#fff}.tag.c{background:var(--chg);color:#04140c}.tag.e{background:var(--ev)}
+.bits{display:grid;grid-template-columns:3.2em repeat(8,minmax(0,1fr));gap:3px;font-size:12px;margin:10px 0}
+.bits div{padding:4px 0;text-align:center;border-radius:4px}.bits .bh{color:var(--muted)}.bit{background:var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600}
+td.r{text-align:right;white-space:nowrap}
+.sig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;font-size:14px}.kv span:nth-child(even){font-family:"JetBrains Mono",ui-monospace,monospace;text-align:right;white-space:nowrap}
+.ev{max-height:340px;overflow:auto}.ev div{display:grid;grid-template-columns:6.5em 3em minmax(0,1fr);gap:8px;padding:6px 4px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}.ev .past{color:var(--muted)}.ev .cur{background:var(--mist)}
+.small{font-size:13px;color:var(--muted)}.lab{font-size:13px;color:var(--muted);display:block;margin-bottom:2px}
+.scroll{overflow-x:auto}.pager{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+textarea{width:100%;height:160px;font:12px "JetBrains Mono";background:var(--mist);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+@media(max-width:900px){.grid2,.sig{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#msgs th:nth-child(2),#msgs td:nth-child(2){display:none}#msgs td,#msgs th{padding:5px 4px;font-size:12px}.trace .row{grid-template-columns:6.6em 4.6em minmax(0,1fr);row-gap:2px}.trace .row.h{display:none}.trace .row .hex,.trace .row .dec{grid-column:1/-1}.trace .row .dlc{text-align:left}
+.fig{height:300px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Ideal CAN session: <span style="white-space:nowrap">V900</span> charger ↔ scooter <span style="white-space:nowrap">(no CP, no PP sense)</span></h1>
+  <p>Every frame of one fault-free home charging session, from plug-in to unplug, per Draft IS 17017-31 Version 2 (Annex EE sequence with VIN authentication, Annex FF frames) on a 500 kbit/s bus. Bytes are encoded, CRC-checked and bit-stuffed exactly as they would appear on the wire.</p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+
+<section class="band scene"><div class="wrap">
+  <div class="fig" id="busfig" aria-label="Bus traffic view"><svg id="bus" role="img"></svg></div>
+  <div class="now" id="now"></div>
+  <div class="ctrl">
+    <button class="pri" id="play">Play</button>
+    <button id="back" aria-label="Previous frame">◀ Frame</button>
+    <button id="fwd" aria-label="Next frame">Frame ▶</button>
+    <label><span class="lab">Speed</span><select id="speed"><option value="auto" selected>Auto (slow on events)</option><option>0.1</option><option>1</option><option>10</option><option>60</option><option>600</option></select></label>
+    <label><span class="lab">Scooter pack</span><select id="pack"><option value="lfp">51.2 V LFP · 2.56 kWh</option><option value="nmc">72 V NMC · 3.6 kWh</option></select></label>
+    <label><span class="lab">Start SoC <b id="socv">20 %</b></span><input type="range" id="soc" min="10" max="80" step="5" value="20"></label>
+  </div>
+  <input class="scrub" type="range" id="scrub" min="0" max="10000" value="0" aria-label="Session timeline">
+  <div class="chips" id="chips"></div>
+</div></section>
+
+<section class="band"><div class="wrap grid2">
+  <div class="card trace"><h2>Trace</h2>
+    <div class="ctrl" style="margin-top:0"><label><span class="lab">Filter</span><select id="filt"></select></label><span class="small" id="tinfo"></span></div>
+    <div id="trace"></div>
+    <div class="pager"><button id="older">Older</button><button id="newer">Newer</button><button id="follow">Follow cursor</button></div>
+  </div>
+  <div class="card"><h2>Frame decoder</h2><div id="dec"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="sig">
+    <div class="card"><h2 style="color:var(--ev)">Scooter → charger (as decoded from the bus)</h2><div class="kv" id="kvEv"></div></div>
+    <div class="card"><h2 style="color:var(--chg)">Charger → scooter (as decoded from the bus)</h2><div class="kv" id="kvCh"></div></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h2>Whole session: connector voltage, current and SoC</h2>
+    <div class="fig" style="height:280px;border:0" id="chartfig"><canvas id="chart"></canvas></div>
+    <p class="small" id="chartnote"></p></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+  <div class="card"><h2>Message table at cursor</h2><div class="scroll"><table id="msgs"></table></div></div>
+  <div class="card"><h2>Session events</h2><div class="ev" id="events"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap grid2">
+  <div class="card"><h2>Export trace</h2>
+    <p class="small" style="margin-top:0">Window = the 2,000 frames up to the cursor. Condensed = every frame whose bytes changed, plus one full cycle each minute (whole session). Vector ASC is saved as .txt; rename it to .asc for CANalyzer or SavvyCAN.</p>
+    <div class="pager" id="exp"></div><p class="small" id="expmsg"></p><textarea id="expbox" hidden readonly aria-label="Export text"></textarea></div>
+  <div class="card"><h2>What “ideal” means here</h2>
+    <p class="small" style="margin-top:0">No bit errors, retransmissions, jitter, derating or faults. Charger frames start every 100 ms (identification frames every 1 s); scooter frames 50 ms later, VIN frames only until authentication succeeds; frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The scooter pack, BMS logic and identifiers are illustrative. Byte and bit positions follow Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 (16-bit values little-endian), identical to DBC LECCS_IS17017-31_V2_V900.dbc (same frames as T7-D09) and the SOR ICD. V900 has no control pilot (deviation D-01) and no PP sense: the scooter starts CAN on its own PP-Detect and the charger detects it on the first valid EV frame; permission is 503H latch + 500H enable; the session ends after 1.2 s without an EV frame. The CAN content is the same as T7-D09. Re-check when V2 is published (TBC-09).</p></div>
+</div></section>
+
+<script>
+/*ENGINE*/
+{
+const $ = id => document.getElementById(id);
+const SP = CANSim.SPEC, ST = CANSim.STATES;
+const H2 = b => b.toString(16).toUpperCase().padStart(2, "0"), IDH = id => id.toString(16).toUpperCase() + "H";
+const fmtT = t => t.toFixed(6), hm = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + " h " : "") + m + " min"; };
+const isChg = id => SP[id] && SP[id].d === "CHG";
+const STDESC = { "A": "Idle, CAN silent", "B1": "Detection", "B2": "Handshake", "B2A": "VIN authentication", "B3": "Latching", "B4": "Waiting for permission", "D1": "Short-circuit test",
+  "D2": "Energy-transfer start", "D3": "Energy transfer", "D4": "Termination", "E1": "Safe to unlatch, end", "A ": "Unplugged, idle" };
+const ROWS = [["c", [0x508]], ["c", [0x509]], ["c", [0x510]], ["c", [0x50A]], ["c", [0x584, 0x585, 0x586, 0x587]], ["e", [0x500]], ["e", [0x501]], ["e", [0x502]], ["e", [0x503]], ["e", [0x505]], ["e", [0x580, 0x581, 0x582, 0x583]], ["e", [0x588, 0x589, 0x58A]]];
+const ROWOF = {}; ROWS.forEach((r, i) => r[1].forEach(id => ROWOF[id] = i));
+let R, F, IDX = {}, cur = 0, playing = false, sel = -1, follow = true, view = -1, last = 0, filt = 0, dl = null;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function ub(a, x, lo = 0, hi = a.length) { while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= x) lo = m + 1; else hi = m; } return lo; }
+const fAt = t => ub(F.t, t, 0, F.n) - 1;
+const bytes = i => F.d.subarray(i * 8, i * 8 + 8);
+function field(d, f) {
+  const [n, b, bit, len, sc = 1, u = ""] = f;
+  if (sc === "ascii") return { raw: null, v: Array.from(d).map(x => x >= 32 && x < 127 ? String.fromCharCode(x) : "·").join("") };
+  const raw = len < 8 ? (d[b] >> bit) & ((1 << len) - 1) : len === 8 ? d[b] : d[b] | (d[b + 1] << 8);
+  const v = raw * sc; return { raw, v: len === 1 ? (raw ? "1" : "0") : len < 8 ? String(raw) : (sc < 1 ? v.toFixed(1) : String(v)) + (u ? " " + u : "") };
+}
+const fv = (id, d, k) => field(d, SP[id].f[k]).v;
+function short(id, d) {
+  const g = k => fv(id, d, k);
+  const AUTH = ["pending", "failed", "success", "in progress"];
+  switch (id) {
+    case 0x500: return `enabled ${g(6)} · stop ${g(8)} · EV errors ${H2(d[0])} · I_req ${g(10)} · V_target ${g(11)} · V_limit ${g(12)}`;
+    case 0x501: return `protocol ${g(0)} · SoC ${g(1)} · max ${g(2)} · est ${g(3)}`;
+    case 0x502: return `voltage control ${g(0)}`;
+    case 0x503: return `mode DC ${g(0)} · EV latch ${g(1)} · EV error ${g(2)}`;
+    case 0x505: return `battery ${g(0)} · current ${g(1)}`;
+    case 0x508: return `incompatible ${g(2)} · auth ${AUTH[(d[0] >> 4) & 7] || (d[0] >> 4) & 7} · ready ${g(7)} · status ${g(6)} · stop ${g(5)} · unlock ${g(10)} · avail ${g(12)} · V_limit ${g(13)}`;
+    case 0x509: return `power ${g(1)} · V ${g(2)} · I ${g(3)} · remaining ${g(4)}`;
+    case 0x510: return `voltage control ${g(0)}`;
+    case 0x50A: return `DC ${g(1)} · AC ${g(0)} · safe to unlatch ${g(2)} · errors ${H2(d[1])}`;
+  }
+  return "“" + field(d, SP[id].f[0]).v.replace(/·+$/, "") + "”";
+}
+
+function run() {
+  $("now").textContent = "Simulating…";
+  setTimeout(() => {
+    R = CANSim.simulate({ pack: $("pack").value, soc0: +$("soc").value / 100 }); F = R.frames;
+    const cnt = {}; for (let i = 0; i < F.n; i++) cnt[F.id[i]] = (cnt[F.id[i]] || 0) + 1;
+    IDX = {}; const pos = {}; for (const id in cnt) { IDX[id] = new Int32Array(cnt[id]); pos[id] = 0; }
+    for (let i = 0; i < F.n; i++) { const id = F.id[i]; IDX[id][pos[id]++] = i; }
+    const d3 = R.states.find(s => s.st === "D3"); let bits = 0; for (let i = fAt(d3.t0 + 60); i >= 0 && F.t[i] > d3.t0 + 59; i--) bits += F.bits[i];
+    let sb = 0, mn = 999, mx = 0; for (let i = 0; i < F.n; i++) { const b = F.bits[i]; if (b < mn) mn = b; if (b > mx) mx = b; }
+    $("kpis").innerHTML = [[hm(R.tEnd), "session, plug-in to unplug"], [F.n.toLocaleString("en-US"), "frames on the bus"], [(bits * CANSim.BIT_S * 100).toFixed(2) + " %", "bus load while charging"],
+      [R.samples.kwh.at(-1).toFixed(2) + " kWh", "delivered to the pack"], [mn * 2 + "–" + mx * 2 + " µs", "per frame on the wire"]].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("");
+    $("filt").innerHTML = `<option value="0">All IDs</option>` + Object.keys(cnt).map(Number).sort((a, b) => a - b).map(id => `<option value="${id}">${IDH(id)} · ${SP[id].n}</option>`).join("");
+    $("chips").innerHTML = R.states.map((s, i) => `<button class="chip" data-i="${i}">${s.st.trim()} · ${s.t0 < 600 ? s.t0.toFixed(2) + " s" : hm(s.t0)}</button>`).join("");
+    $("events").innerHTML = R.events.map((e, i) => `<div data-i="${i}"><span class="mono">${e.t < 600 ? e.t.toFixed(3) + " s" : hm(e.t)}</span><b>${e.st.trim()}</b><span>${e.txt}</span></div>`).join("");
+    $("chartnote").textContent = `${R.pack.name}, start SoC ${Math.round(R.soc0 * 100)} %. Tap the chart to jump. CV phase and stop come from the illustrative BMS model (C/20 termination).`;
+    cur = 0.95; sel = -1; follow = true; drawChart(); render(); if (!reduce) setPlay(true);
+  }, 30);
+}
+
+function speedNow() {
+  const v = $("speed").value; if (v !== "auto") return +v;
+  const d3 = R.states.find(s => s.st === "D3"); return (cur > d3.t0 + 3 && cur < d3.t1 - 3) ? 600 : 1;
+}
+function setPlay(p) { playing = p; $("play").textContent = p ? "Pause" : "Play"; if (p) { last = performance.now(); if (cur >= R.tEnd) cur = 0; requestAnimationFrame(tick); } }
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  cur = Math.min(R.tEnd, cur + dt * speedNow()); if (cur >= R.tEnd) setPlay(false);
+  render(); if (playing) requestAnimationFrame(tick);
+}
+function stateAt(t) { let s = R.states[0]; for (const x of R.states) if (x.t0 <= t) s = x; return s; }
+
+// ---------- bus picture
+function drawBus() {
+  const svg = $("bus"), W = svg.clientWidth, Hh = svg.clientHeight; if (!W) return;
+  const nar = W < 560, nw = nar ? 66 : Math.max(92, Math.min(170, W * 0.17)), x0 = nw + (nar ? 48 : 60), x1 = W - nw - 12, pw = nar ? 44 : 58, top = 26, rh = (Hh - top - 46) / ROWS.length;
+  const s = stateAt(cur), si = R.samples, k = Math.max(0, Math.min(si.t.length - 1, Math.floor(cur * 10)));
+  const spd = playing ? speedNow() : 1, travel = Math.min(0.7, (x1 - x0 - pw) * 0.1 / (pw + 14)), win = travel * spd, flow = playing && win > 1.2;
+  let h = `<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>`;
+  const node = (x, cls, t1, l1, l2) => `<g><rect x="${x}" y="8" width="${nw}" height="${Hh - 16}" rx="12" fill="var(--${cls}S)" stroke="var(--${cls})"/>
+    <text x="${x + 10}" y="30" class="g" font-weight="600" font-size="14" fill="var(--ink)">${t1}</text>
+    <text x="${x + 10}" y="${Hh - 42}" font-size="12" fill="var(--muted)">${l1}</text><text x="${x + 10}" y="${Hh - 24}" class="m" font-size="13" fill="var(--ink)">${l2}</text></g>`;
+  h += node(6, "ev", nar ? "Scooter" : "Scooter BMS", nar ? "SoC" : "SoC · I_req", (si.soc[k] * 100).toFixed(1) + "%" + (nar ? "" : " · " + si.ireq[k].toFixed(1) + "A"));
+  h += node(W - nw - 6, "chg", nar ? "Charger" : "V900 charger", "Output", nar ? si.i[k].toFixed(1) + "A" : si.v[k].toFixed(1) + "V " + si.i[k].toFixed(1) + "A");
+  const i1c = fAt(cur);
+  ROWS.forEach(([c, ids], r) => {
+    const y = top + r * rh + rh / 2, col = c === "c" ? "chg" : "ev";
+    const lt = lastT(ids, i1c), act = flow && lt >= 0 && cur - lt < 0.3 * spd, off = ((performance.now() / 25) % 12) * (c === "c" ? 1 : -1);
+    h += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="${act ? `var(--${col})` : "var(--line)"}" stroke-width="${act ? 4 : 2}" ${act ? `stroke-dasharray="6 6" stroke-dashoffset="${off.toFixed(1)}"` : ""}/>`;
+    h += `<text x="${nw + 14}" y="${y + 4}" class="m" font-size="11" fill="var(--muted)">${IDH(ids[0])}${ids.length > 1 ? "…" : ""}</text>`;
+  });
+  const busY = Hh - 30;
+  h += `<line x1="${nw + 6}" x2="${W - nw - 6}" y1="${busY - 3}" y2="${busY - 3}" stroke="var(--ink)" stroke-width="2"/><line x1="${nw + 6}" x2="${W - nw - 6}" y1="${busY + 3}" y2="${busY + 3}" stroke="var(--muted)" stroke-width="2"/>`;
+  h += `<text x="${W / 2}" y="${busY + 20}" text-anchor="middle" font-size="${nar ? 11 : 12}" fill="var(--muted)">${nar ? "" : "CAN_H / CAN_L · 120 Ω each end · "}500 kbit/s · detection by CAN (no CP, no PP sense)</text>`;
+  if (!flow) {
+    const i1 = fAt(cur), seen = {}; for (let i = i1; i >= 0 && cur - F.t[i] < win; i--) {
+      const id = F.id[i], r = ROWOF[id]; if (r === undefined) continue;
+      const grp = ROWS[r][1].length > 1;                       // 580H–583H etc. go out back to back: one pill per burst
+      if (grp) { if (seen[r] !== undefined && seen[r] - F.t[i] < 0.02) continue; seen[r] = F.t[i]; }
+      const y = top + r * rh + rh / 2, a = (cur - F.t[i]) / win, c = isChg(id), x = c ? x1 - (x1 - x0 - pw) * a - pw : x0 + (x1 - x0 - pw) * a;
+      h += `<g opacity="${1 - a * 0.6}"><rect x="${x}" y="${y - 9}" width="${pw}" height="18" rx="9" fill="var(--${c ? "chg" : "ev"})"/><text x="${x + pw / 2}" y="${y + 4}" text-anchor="middle" class="m" font-size="${nar ? 10 : 11}" font-weight="600" fill="${c ? "#04140c" : "#fff"}">${grp ? IDH(ROWS[r][1][0]) + "…" : IDH(id)}</text></g>`;
+    }
+  } else h += `<text x="${W / 2}" y="${top - 8}" text-anchor="middle" font-size="12" fill="var(--muted)">${spd}× · tracks show live traffic (${Math.round(70 * spd).toLocaleString()} frames per real second)</text>`;
+  svg.innerHTML = h;
+  const st = s.st.trim();
+  $("now").innerHTML = `<b>${st}</b><span>${STDESC[s.st]}</span><span class="mono">t = ${cur < 600 ? cur.toFixed(3) + " s" : hm(cur) + " (" + cur.toFixed(1) + " s)"}</span><span class="small">speed ${speedNow()}×</span>`;
+}
+function lastT(ids, i1) { let t = -1; for (const id of ids) { const a = IDX[id]; if (!a) continue; const j = ub(a, i1) - 1; if (j >= 0 && F.t[a[j]] > t) t = F.t[a[j]]; } return t; }
+
+// ---------- trace + decoder
+function rowsAround() {
+  let i = view >= 0 && !follow ? view : fAt(cur), out = [];
+  const N = innerWidth < 600 ? 8 : 14; while (i >= 0 && out.length < N) { if (!filt || F.id[i] === filt) out.push(i); i--; }
+  return out.reverse();
+}
+function renderTrace() {
+  const rs = rowsAround();
+  $("trace").innerHTML = `<div class="row h"><span class="num">Time (s)</span><span>ID</span><span class="dlc">Dir DLC</span><span class="hex">Data</span><span class="dec">Decoded</span></div>` +
+    rs.map(i => { const id = F.id[i], c = isChg(id), d = bytes(i);
+      return `<div class="row${i === sel ? " sel" : ""}" tabindex="0" data-i="${i}"><span class="num mono">${fmtT(F.t[i])}</span><span><span class="tag ${c ? "c" : "e"}">${IDH(id)}</span></span><span class="dlc mono">${c ? "Tx" : "Rx"} 8</span><span class="mono hex">${Array.from(d, H2).join(" ")}</span><span class="dec">${short(id, d)}</span></div>`; }).join("") ||
+    `<p class="small">No frames yet: the bus is silent until the connector is plugged in (state A).</p>`;
+  $("tinfo").textContent = rs.length ? `frames ${(rs[0] + 1).toLocaleString()}–${(rs.at(-1) + 1).toLocaleString()} of ${F.n.toLocaleString()} · Tx/Rx seen from the charger` : "";
+  if (sel < 0 || follow && playing) { const i = rs.length ? rs.at(-1) : -1; if (i >= 0) renderDec(i); else $("dec").innerHTML = `<p class="small">Select a frame in the trace.</p>`; }
+}
+const PAL = ["#f2c14e", "#f78154", "#4d9de0", "#7bc96f", "#c792ea", "#e15a97", "#59c3c3", "#a1887f", "#9ccc65", "#ffb74d"];
+function renderDec(i) {
+  const id = F.id[i], d = bytes(i), sp = SP[id], c = isChg(id), info = CANSim.frameInfo(id, Array.from(d));
+  const a = IDX[id], j = ub(a, i) - 1, prev = j > 0 ? F.t[a[j - 1]] : null;
+  const own = Array(64).fill(-1);
+  sp.f.forEach((f, k) => { const [, b, bit, len] = f; for (let q = 0; q < Math.min(len, 64); q++) { const B = b + ((bit + q) >> 3), bb = (bit + q) & 7; if (B < 8) own[B * 8 + bb] = k; } });
+  let g = `<div class="bh"></div>` + [7, 6, 5, 4, 3, 2, 1, 0].map(b => `<div class="bh">b${b}</div>`).join("");
+  for (let B = 0; B < 8; B++) { g += `<div class="mono bh">B${B} ${H2(d[B])}</div>`; for (let b = 7; b >= 0; b--) { const k = own[B * 8 + b]; g += `<div class="mono bit" style="${k >= 0 ? `background:${PAL[k % 10]}55;outline:1px solid ${PAL[k % 10]}` : ""}">${(d[B] >> b) & 1}</div>`; } }
+  const loc = ([, b, bit, len, sc]) => sc === "ascii" ? "B0–B7" : len === 1 ? `B${b} b${bit}` : len < 8 ? `B${b} b${bit}–${bit + len - 1}` : len === 8 ? `B${b}` : `B${b}–B${b + 1} LE`;
+  $("dec").innerHTML = `<p style="margin:0"><span class="tag ${c ? "c" : "e"}">${IDH(id)}</span> <b>${sp.n}</b></p>
+    <p class="small" style="margin:4px 0 0">${c ? "Charger → scooter (Tx)" : "Scooter → charger (Rx)"} · t = ${fmtT(F.t[i])} s${prev !== null ? ` · Δt ${((F.t[i] - prev) * 1000).toFixed(3)} ms` : ""}</p>
+    <div class="bits">${g}</div>
+    <table><thead><tr><th>Signal</th><th>Where</th><th>Raw</th><th>Value</th></tr></thead><tbody>${sp.f.map((f, k) => { const x = field(d, f);
+      return `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${PAL[k % 10]};margin-right:6px"></span>${f[0]}</td><td class="mono">${loc(f)}</td><td class="r mono">${x.raw === null ? "" : x.raw}</td><td class="r mono">${x.v}</td></tr>`; }).join("")}</tbody></table>
+    <p class="small">Base frame, 11-bit ID ${IDH(id)} (0x${id.toString(16).toUpperCase().padStart(3, "0")}), DLC 8 · CRC-15 0x${info.crc.toString(16).toUpperCase().padStart(4, "0")} · ${info.stuff} stuff bits · ${info.bits} bits incl. EOF and inter-frame space · ${info.bits * 2} µs on the wire.</p>`;
+}
+
+// ---------- signals, messages, events
+function latest(id) { const a = IDX[id]; if (!a) return null; const j = ub(a, fAt(cur)) - 1; return j >= 0 ? a[j] : null; }
+function renderSig() {
+  const kv = (ids, keep) => { let h = ""; for (const id of ids) { const i = latest(id); SP[id].f.forEach((f, k) => { if (keep[id] && !keep[id].includes(k)) return; h += `<span>${IDH(id)} ${f[0]}</span><span>${i === null ? "—" : field(bytes(i), f).v}</span>`; }); } return h; };
+  $("kvEv").innerHTML = kv([0x500, 0x501, 0x503], { 0x500: [0, 1, 3, 5, 6, 7], 0x501: [1, 3], 0x503: [0, 1] });
+  $("kvCh").innerHTML = kv([0x508, 0x509, 0x50A], { 0x508: [3, 4, 5, 6, 8, 9], 0x509: [1, 2, 3, 4], 0x50A: [1, 2] });
+  const i1 = fAt(cur);
+  $("msgs").innerHTML = `<thead><tr><th>ID</th><th>Message</th><th>Count</th><th>Period</th><th>Last data</th></tr></thead><tbody>` + Object.keys(IDX).map(Number).sort((a, b) => a - b).map(id => {
+    const a = IDX[id], j = ub(a, i1); const per = j >= 2 ? ((F.t[a[j - 1]] - F.t[a[j - 2]]) * 1000).toFixed(1) + " ms" : j === 1 ? "once" : "—";
+    return `<tr data-id="${id}"><td><span class="tag ${isChg(id) ? "c" : "e"}">${IDH(id)}</span></td><td>${SP[id].n}</td><td class="r mono">${j.toLocaleString()}</td><td class="r mono">${per}</td><td class="mono">${j ? Array.from(bytes(a[j - 1]), H2).join(" ") : "—"}</td></tr>`; }).join("") + `</tbody>`;
+  const ev = $("events").children; let ci = -1; R.events.forEach((e, i) => { if (e.t <= cur + 1e-9) ci = i; });
+  for (let i = 0; i < ev.length; i++) ev[i].className = i < ci ? "past" : i === ci ? "cur" : "";
+  [...$("chips").children].forEach((b, i) => b.classList.toggle("on", R.states[i] === stateAt(cur)));
+  $("scrub").value = Math.round(cur / R.tEnd * 10000);
+}
+function render() { if (!R) return; drawBus(); renderTrace(); renderSig(); drawCursor(); }
+
+// ---------- chart
+let base = null; const probe = document.createElement("span"); probe.hidden = true; document.body.appendChild(probe);
+const col = v => { probe.style.color = `var(--${v})`; return getComputedStyle(probe).color; };
+function drawChart() {
+  const cv = $("chart"), W = cv.clientWidth, Hh = cv.clientHeight; if (!W || !R) return;
+  const dpr = devicePixelRatio || 1; base = document.createElement("canvas"); base.width = W * dpr; base.height = Hh * dpr;
+  const g = base.getContext("2d"); g.scale(dpr, dpr);
+  const ink = col("ink"), mut = col("muted"), line = col("line"), cg = col("chg"), ce = col("ev"), mist = col("mist");
+  const L = 44, Rr = W - 44, T = 14, B = Hh - 28, S = R.samples, n = S.t.length, vMax = Math.ceil((R.pack.vLim + 5) / 20) * 20, iMax = 24;
+  const X = t => L + (Rr - L) * t / R.tEnd;
+  g.font = "12px Inter"; g.fillStyle = mut; g.strokeStyle = line; g.lineWidth = 1;
+  for (let q = 0; q <= 4; q++) { const y = B - (B - T) * q / 4; g.beginPath(); g.moveTo(L, y); g.lineTo(Rr, y); g.stroke(); g.textAlign = "right"; g.fillText((vMax * q / 4).toFixed(0) + " V", L - 4, y + 4); g.textAlign = "left"; g.fillText((iMax * q / 4).toFixed(0) + " A", Rr + 4, y + 4); }
+  const mins = R.tEnd / 60, step = mins > 120 ? 30 : 15; g.textAlign = "center";
+  for (let m = 0; m <= mins; m += step) g.fillText(m + " min", X(m * 60), B + 18);
+  g.fillStyle = mist; g.beginPath(); g.moveTo(X(0), B);
+  for (let px = L; px <= Rr; px++) { const k = Math.min(n - 1, Math.floor((px - L) / (Rr - L) * (n - 1))); g.lineTo(px, B - (B - T) * S.soc[k]); } g.lineTo(Rr, B); g.fill();
+  const plot = (arr, mx, col) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); for (let px = L; px <= Rr; px++) { const k = Math.min(n - 1, Math.floor((px - L) / (Rr - L) * (n - 1))); const y = B - (B - T) * arr[k] / mx; px === L ? g.moveTo(px, y) : g.lineTo(px, y); } g.stroke(); };
+  plot(S.v, vMax, ce); plot(S.i, iMax, cg);
+  g.textAlign = "left"; g.font = "600 12px Inter"; g.fillStyle = ce; g.fillText("Voltage at connector", L + 8, T + 14); g.fillStyle = cg; g.fillText("Current", L + 150, T + 14); g.fillStyle = mut; g.fillText("SoC (shaded, 0–100 %)", L + 220, T + 14);
+  base.meta = { L, Rr, X };
+}
+function drawCursor() {
+  const cv = $("chart"); if (!base) return; const W = cv.clientWidth, Hh = cv.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = Hh * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(base, 0, 0); g.scale(dpr, dpr);
+  const x = base.meta.X(cur); g.strokeStyle = col("ink"); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 8); g.lineTo(x, Hh - 26); g.stroke();
+}
+
+// ---------- export
+function lines(i0, i1, fmt, pick) {
+  const out = []; const now = new Date();
+  if (fmt === "asc") out.push(`date ${now.toDateString()} ${now.toTimeString().slice(0, 8)}.000`, "base hex  timestamps absolute", "no internal events logged", `Begin Triggerblock ${now.toDateString()}`, "   0.000000 Start of measurement");
+  else out.push("time_s,id,direction,dlc,data,decoded,bits_on_wire");
+  for (let i = i0; i <= i1; i++) { if (pick && !pick(i)) continue; const id = F.id[i], d = Array.from(bytes(i), H2).join(" "), dir = isChg(id) ? "Tx" : "Rx";
+    out.push(fmt === "asc" ? `${F.t[i].toFixed(6).padStart(11)} 1  ${id.toString(16).toUpperCase().padEnd(15)} ${dir}   d 8 ${d}` : `${F.t[i].toFixed(6)},${IDH(id)},${dir},8,${d},"${short(id, bytes(i)).replace(/"/g, "'")}",${F.bits[i]}`); }
+  if (fmt === "asc") out.push("End TriggerBlock");
+  return out.join("\n") + "\n";
+}
+function condensedPick() { const prev = {}, lastKeep = {}; return i => { const id = F.id[i], k = Array.from(bytes(i)).join(","), t = F.t[i];
+  const keep = prev[id] !== k || !(t - (lastKeep[id] ?? -1e9) < 60); prev[id] = k; if (keep) lastKeep[id] = t; return keep; }; }
+function buildExport(kind) {
+  const i1 = Math.max(0, fAt(cur)), win = kind.startsWith("w");
+  const fmt = kind.endsWith("asc") ? "asc" : "csv";
+  const txt = win ? lines(Math.max(0, i1 - 1999), i1, fmt) : lines(0, F.n - 1, fmt, condensedPick());
+  const name = `V900_ideal_CAN_${R.pack === CANSim.PACKS.lfp ? "LFP" : "NMC"}_${win ? "window_" + cur.toFixed(0) + "s" : "condensed"}${fmt === "asc" ? ".asc.txt" : ".csv"}`;
+  return { txt, name };
+}
+function setupExport() {
+  const ks = [["wcsv", "Window · CSV"], ["wasc", "Window · ASC"], ["ccsv", "Condensed · CSV"], ["casc", "Condensed · ASC"]];
+  $("exp").innerHTML = ks.map(([k, l]) => `<button data-k="${k}">${dl ? "Save " : "Copy "}${l}</button>`).join("");
+}
+$("exp").addEventListener("click", async e => {
+  const k = e.target.dataset && e.target.dataset.k; if (!k) return; const { txt, name } = buildExport(k); const n = txt.split("\n").length - 2;
+  if (dl) { try { await dl.save({ filename: name, data: new Blob([txt]) }); $("expmsg").textContent = `Saved ${name} (${n.toLocaleString()} lines).`; return; }
+    catch (err) { if (err && err.code === "declined") { $("expmsg").textContent = "Save cancelled."; return; } } }
+  try { await navigator.clipboard.writeText(txt); $("expmsg").textContent = `Copied ${n.toLocaleString()} lines to the clipboard.`; $("expbox").hidden = true; }
+  catch { const b = $("expbox"); b.hidden = false; b.value = txt.length > 400000 ? txt.slice(0, 400000) + "\n… (truncated in this box)" : txt; b.select(); $("expmsg").textContent = "Clipboard blocked here: the text is in the box below."; }
+});
+
+// ---------- events
+$("play").onclick = () => setPlay(!playing);
+const stepTo = d => { setPlay(false); follow = true; let i = fAt(cur) + (d > 0 ? 1 : 0); if (d < 0) i = Math.max(0, fAt(cur) - (sel === fAt(cur) ? 1 : 0)); i = Math.max(0, Math.min(F.n - 1, i)); cur = F.t[i]; sel = i; render(); renderDec(i); };
+$("fwd").onclick = () => stepTo(1); $("back").onclick = () => stepTo(-1);
+$("scrub").oninput = e => { cur = +e.target.value / 10000 * R.tEnd; follow = true; render(); };
+$("chips").onclick = e => { const i = e.target.dataset.i; if (i === undefined) return; cur = Math.max(0, R.states[+i].t0 - 0.02); follow = true; render(); };
+$("events").onclick = e => { const d = e.target.closest("[data-i]"); if (!d) return; cur = R.events[+d.dataset.i].t + 0.001; follow = true; setPlay(false); render(); };
+$("trace").onclick = e => { const r = e.target.closest(".row[data-i]"); if (!r) return; sel = +r.dataset.i; setPlay(false); renderDec(sel); renderTrace(); };
+$("trace").onkeydown = e => { if (e.key === "Enter") e.target.click(); };
+$("msgs").onclick = e => { const r = e.target.closest("tr[data-id]"); if (!r) return; const i = latest(+r.dataset.id); if (i !== null) { sel = i; renderDec(i); renderTrace(); } };
+$("filt").onchange = e => { filt = +e.target.value; view = -1; follow = true; renderTrace(); };
+$("older").onclick = () => { setPlay(false); const rs = rowsAround(); view = Math.max(0, (rs[0] ?? 0) - 1); follow = false; renderTrace(); };
+$("newer").onclick = () => { const rs = rowsAround(); let i = (rs.at(-1) ?? 0); let c = 0; while (i < F.n - 1 && c < 14) { i++; if (!filt || F.id[i] === filt) c++; } view = Math.min(i, fAt(cur)); follow = view >= fAt(cur); renderTrace(); };
+$("follow").onclick = () => { follow = true; view = -1; renderTrace(); };
+$("chartfig").onclick = e => { if (!base) return; const r = $("chart").getBoundingClientRect(), x = e.clientX - r.left; cur = Math.max(0, Math.min(R.tEnd, (x - base.meta.L) / (base.meta.Rr - base.meta.L) * R.tEnd)); render(); };
+$("soc").oninput = e => $("socv").textContent = e.target.value + " %";
+$("soc").onchange = $("pack").onchange = () => { setPlay(false); run(); };
+$("speed").onchange = () => render();
+$("chart").title = "Tap to jump to this time";
+const ro = new ResizeObserver(() => { drawChart(); render(); }); ro.observe($("busfig")); ro.observe($("chartfig"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { drawChart(); render(); });
+new MutationObserver(() => { drawChart(); render(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+setupExport(); run();
+if (window.claude && claude.use) claude.use("downloads").then(d => { dl = d; setupExport(); }).catch(() => {});
+}
+</script>
+</body>
+</html>

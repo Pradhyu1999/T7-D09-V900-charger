@@ -41,7 +41,7 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 | `03_Figures` | Fig. 3-V900 (charger state machine, CAN-only detection), Fig. 11-V900 (system flow with CAN IDs, no CP), Fig. 12-V900 (interface, withdrawal timing, safety chain), Fig. 13-V900 (DFMEA boundary diagram), system block diagram, charging flow (750 W, key-ON resume) and signal timing per state. All five working diagrams are also in one multi-page draw.io file, `V900_All_Diagrams.drawio` (System Block, Charging Flow, State Machine, State Machine with CAN names, Timing Diagram). The diagrams also come as separate editable draw.io files and reflect the 750 W / key-ON resume decisions, which are not yet in the Rev B documents |
 | `04_CAN` | Protocol DBC (frames and signals identical to V2) and the V900 CANoe package: CAN-only charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots |
 | `05_Generator_Sources` | Python sources that rebuild the V900 set from the V2 sources and the delta |
-| `06_Simulator` | Interactive CAN session simulator for V900 (detection by CAN, no CP, no PP sense), a single offline HTML file |
+| `06_Simulator` | Interactive CAN session simulator for V900, a single offline HTML file. It follows the current design (750 W, the charger transmits first, detection by CAN with no CP and no PP sense, key-ON pause and resume without re-authentication, connector latched after a full charge until key ON). Signal names, value names and scaling are generated from the DBC by `05_Generator_Sources/sim/make_sim.py` |
 
 ## Key differences in V900
 

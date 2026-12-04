@@ -1,39 +1,166 @@
-# V900 simulator = V2 simulator (sim/engine.js + sim/page.html) with the V900 Rev B changes (no CP, no PP sense); CAN content unchanged.
-S = "/home/claude/t7d/sim"
-E = [
- ("// T7-D09 ideal CAN session engine.", "// V900 Rev B (CAN-only detection: no control pilot, no PP sense) ideal CAN session engine, derived from the T7-D09 engine."),
- ("DBC LECCS_IS17017-31_V2_T7D09.dbc (SE-CAN-T7D-001)", "DBC LECCS_IS17017-31_V2_V900.dbc (frames identical to T7-D09)"),
- ("EVSE_T7D09.can / EV_Scooter.can", "EVSE_V900.can / EV_Scooter_V900.can"),
- ('CHG_ID = "T7D09SN000000123"', 'CHG_ID = "V900SN0000000123"'),
- ("const m = { st: 0, cp: 11.6,", "const m = { st: 0, cp: 0.0,"),
- ('if (S_ === "A" && at(T.plug) && !T.done) { m.cp = 9.0; m.pp = 1; m.chgTx = true; T.chg0 = t;\n        go(t, "B1", "Plug-in: CP 11.6 → 9.0 V (Wait band), PP-R 150 Ω detected; charger starts',
-  'if (S_ === "A" && at(T.plug) && !T.done && !m.evTx) { m.pp = 1; m.evTx = true; m.vinTx = true;\n        ev(t, "Plug-in: the scooter\'s own PP-Detect sees PP-R 150 Ω and it starts 500H–503H, 505H, 580H–583H and VIN 588H–58AH every 100 ms. The charger has no CP and no PP sense: it is still silent in A"); T.det = +(t + 0.10).toFixed(2); }\n      if (S_ === "A" && at(T.det) && m.evTx && !m.chgTx) { m.chgTx = true; T.chg0 = t;\n        go(t, "B1", "First valid EV frame received: the charger detects the scooter on CAN (no CP, no PP sense); charger starts'),
- ('go(t, "B2", "Scooter starts 500H–503H, 505H, 580H–583H and VIN 588H–58AH every 100 ms; handshake timer 6 s");',
-  'go(t, "B2", "Charger checks the 500H–502H handshake content; handshake timer 6 s");'),
- ('m.enabled = true; m.cp = 5.8; go(t, "B4", "Scooter sets 500H B1 b0 charging enabled = 1; CP → 5.8 V (Permission band)");',
-  'm.enabled = true; go(t, "B4", "Scooter sets 500H B1 b0 charging enabled = 1; permission = 503H latch + 500H enable (no CP Permission band in V900)");'),
- ("m.stopCtl = false; m.cp = 9.0; ev(t,", "m.stopCtl = false; ev(t,"),
- ("charger 508H B1 b0 stop control = 0; CP back to Wait band; output discharging", "charger 508H B1 b0 stop control = 0; output discharging (current-collapse detector inactive: charger already at 0 A)"),
- ('if (S_ === "E1" && T.unplug && at(T.unplug)) { m.cp = 11.6; m.pp = 0; m.chgTx = false; m.evTx = false; T.done = 1; go(t, "A ", "User unplugs: CP 11.6 V, PP open → both nodes stop CAN transmission; ready for next session"); tEnd = t + 1.0; }',
-  'if (S_ === "E1" && T.unplug && at(T.unplug) && !T.done) { m.pp = 0; m.evTx = false; T.done = 1; ev(t, "User unplugs (latch released, output already 0 V): PP breaks at the scooter, the scooter stops CAN. The charger cannot see PP; it waits for 1.2 s without an EV frame"); T.gone = +(t + 1.2).toFixed(2); tEnd = T.gone + 1.0; }\n      if (S_ === "E1" && T.gone && at(T.gone)) { m.chgTx = false; T.gone = 0; go(t, "A ", "No EV frame for 1.2 s with the output off → session over, charger stops CAN transmission and returns to A; ready for next session"); }'),
-]
+# V900 simulator build (current design, Dec 2026): 750 W, EVSE transmits first, key-ON pause/resume, latched until key ON.
+#   engine.js  = engine_template.js with the signal table generated from the DBC (signal names, positions, scaling, value names)
+#   page.html  = page_base_revB.html (Rev B page) with the patches below
+#   index.html = page.html with engine.js inlined
+# Usage: python make_sim.py [path/to/LECCS_IS17017-31_V2_V900.dbc]   (needs cantools; node is only needed for testing)
+import json, sys
+import cantools
+
+import os
+os.chdir(os.path.dirname(os.path.abspath(__file__)))   # inputs and outputs live next to this script
+DBC = sys.argv[1] if len(sys.argv) > 1 else "../../04_CAN/LECCS_IS17017-31_V2_V900.dbc"   # repo layout: V900/05_Generator_Sources/sim
+db = cantools.database.load_file(DBC, strict=False)
+TX = [0x500, 0x501, 0x502, 0x503, 0x505, 0x508, 0x509, 0x510, 0x50A] + list(range(0x580, 0x58B))
+H = {0x500: "EV status & request", 0x501: "EV protocol, SoC & times", 0x502: "EV voltage-control option", 0x503: "EV mode, latch & errors",
+     0x505: "EV BMS measurement", 0x508: "EVSE status, authentication & limits", 0x509: "EVSE protocol, power & output",
+     0x510: "EVSE voltage-control option", 0x50A: "EVSE capability, unlatch & faults",
+     0x580: "EV ID 1/2", 0x581: "EV ID 2/2", 0x582: "EV protocol ID 1/2", 0x583: "EV protocol ID 2/2",
+     0x584: "EVSE ID 1/2", 0x585: "EVSE ID 2/2", 0x586: "EVSE protocol ID 1/2", 0x587: "EVSE protocol ID 2/2",
+     0x588: "VIN 1/3 (WMI)", 0x589: "VIN 2/3 (VDS)", 0x58A: "VIN 3/3 (VIS)"}
+lines = []
+for fid in TX:
+    m = db.get_message_by_frame_id(fid)
+    d = "CHG" if any("EVSE" in s for s in m.senders) else "EV"
+    sig = sorted(m.signals, key=lambda s: s.start)
+    if fid >= 0x580:          # ASCII frames: one field per frame (characters in byte order)
+        assert all(s.length == 8 and s.start == 8 * i for i, s in enumerate(sig)), m.name
+        f = [[f"{sig[0].name}…{sig[-1].name.split('_')[-1]}", 0, 0, 8 * len(sig), "ascii", "", None]]
+    else:
+        f = []
+        for s in sig:
+            assert s.byte_order == "little_endian" and not s.is_signed and s.offset == 0, s.name
+            assert s.length in (1, 2, 3, 8, 16) and (s.start % 8 == 0 if s.length >= 8 else s.start % 8 + s.length <= 8), s.name
+            ch = {int(k): str(v) for k, v in s.choices.items()} if s.choices else None
+            sc = s.scale if s.scale != int(s.scale) else int(s.scale)
+            f.append([s.name, s.start // 8, s.start % 8, s.length, sc, s.unit or "", ch])
+    lines.append(f"    0x{fid:03X}: " + json.dumps({"n": m.name, "h": H[fid], "d": d, "f": f}, ensure_ascii=False) + ",")
+spec = "  // generated by make_sim.py from " + DBC.split("/")[-1] + "\n  const SPEC = {\n" + "\n".join(lines) + "\n  };"
+eng = open("engine_template.js", encoding="utf-8").read()
+assert eng.count("/*SPEC*/") == 1
+eng = eng.replace("/*SPEC*/", spec)
+open("engine.js", "w", encoding="utf-8").write(eng)
+
 P = [
- ("a CAN analyser on the bench between the scooter and the T7-D09 charger", "a CAN analyser on the bench between the scooter and the V900 (no CP, no PP sense) charger"),
- ('<h1>Ideal CAN session: <span style="white-space:nowrap">T7-D09</span> charger ↔ scooter</h1>',
-  '<h1>Ideal CAN session: <span style="white-space:nowrap">V900</span> charger ↔ scooter <span style="white-space:nowrap">(no CP, no PP sense)</span></h1>'),
- ("identical to DBC LECCS_IS17017-31_V2_T7D09.dbc and the SOR ICD.",
-  "identical to DBC LECCS_IS17017-31_V2_V900.dbc (same frames as T7-D09) and the SOR ICD. V900 has no control pilot (deviation D-01) and no PP sense: the scooter starts CAN on its own PP-Detect and the charger detects it on the first valid EV frame; permission is 503H latch + 500H enable; the session ends after 1.2 s without an EV frame. The CAN content is the same as T7-D09."),
- ('nar ? "Charger" : "T7-D09 charger"', 'nar ? "Charger" : "V900 charger"'),
- ("500 kbit/s · CP ${si.cp[k].toFixed(1)} V", "500 kbit/s · detection by CAN (no CP, no PP sense)"),
- ("const name = `T7-D09_ideal_CAN_", "const name = `V900_ideal_CAN_"),
+ # ---- texts
+ ("a CAN analyser on the bench between the scooter and the V900 (no CP, no PP sense) charger",
+  "a CAN analyser on the bench between the scooter and the V900 charger (750 W, no CP, no PP sense, EVSE transmits first)"),
+ ('<h1>Ideal CAN session: <span style="white-space:nowrap">V900</span> charger ↔ scooter <span style="white-space:nowrap">(no CP, no PP sense)</span></h1>',
+  '<h1>Ideal CAN session: <span style="white-space:nowrap">V900</span> charger ↔ scooter (750 W, no CP, no PP sense)</h1>'),
+ ("<p>Every frame of one fault-free home charging session, from plug-in to unplug, per Draft IS 17017-31 Version 2 (Annex EE sequence with VIN authentication, Annex FF frames) on a 500 kbit/s bus.",
+  "<p>Every frame of one fault-free home charging session on a 500 kbit/s bus: charger power ON (the charger transmits first), plug-in, compatibility check, VIN authentication, a key-ON pause and resume, full charge, connector kept latched until key ON, unplug and back to idle. Draft IS 17017-31 Version 2 (Annex EE states, Annex FF frames); signal and value names from DBC LECCS_IS17017-31_V2_V900.dbc."),
+ ('<label><span class="lab">Start SoC <b id="socv">20 %</b></span><input type="range" id="soc" min="10" max="80" step="5" value="20"></label>',
+  '<label><span class="lab">Start SoC <b id="socv">20 %</b></span><input type="range" id="soc" min="10" max="80" step="5" value="20"></label>\n'
+  '    <label><span class="lab">Key ON mid-charge</span><select id="key"><option value="1" selected>Yes: pause, then resume</option><option value="0">No</option></select></label>'),
+ ("<p class=\"small\" style=\"margin-top:0\">No bit errors, retransmissions, jitter, derating or faults. Charger frames start every 100 ms (identification frames every 1 s); scooter frames 50 ms later, VIN frames only until authentication succeeds; frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The scooter pack, BMS logic and identifiers are illustrative. Byte and bit positions follow Draft IS 17017-31 Version 2, Tables FF.2 / FF.3 (16-bit values little-endian), identical to DBC LECCS_IS17017-31_V2_V900.dbc (same frames as T7-D09) and the SOR ICD. V900 has no control pilot (deviation D-01) and no PP sense: the scooter starts CAN on its own PP-Detect and the charger detects it on the first valid EV frame; permission is 503H latch + 500H enable; the session ends after 1.2 s without an EV frame. The CAN content is the same as T7-D09. Re-check when V2 is published (TBC-09).</p>",
+  "<p class=\"small\" style=\"margin-top:0\">No bit errors, retransmissions, jitter, derating or faults. The charger transmits from power ON: 508H, 509H, 510H and 50AH every 100 ms, 584H–587H every 1 s. Until a scooter is connected nobody acknowledges them (a real controller sees ACK errors and goes error-passive, or uses one-shot mode); they are shown here as sent. Scooter frames go out 50 ms after the charger's; VIN frames (588H–58AH) only until authentication succeeds, and again after key OFF for the resume check. Frames queued together go out in arbitration order (lowest ID first), back to back. Reaction times are fixed values inside the Part 31 limits. The pack, BMS logic, key-ON timing (start SoC + 10 %, 20 s pause, 15 s before the final key ON) and identifiers are illustrative.</p>\n"
+  "    <p class=\"small\">Signal names, value names, positions and scaling are generated from DBC LECCS_IS17017-31_V2_V900.dbc (Tables FF.2 / FF.3, 16-bit values little-endian). V900 design as agreed: 750 W (SE_AvailDCPower = 15 × 50 W), 20 A, 120 V rated; no control pilot and no PP sense, so the charger detects the scooter on the first 500H and ends the session after 1.2 s without it. Compatibility: EV_ControlProtocolNum = 1, EV_ReqChargingMode = 1, EV_DCVoltageLimit ≤ SE_RatedDCVoltage. Key ON pauses the session (same VIN after key OFF → resume at B3 without re-authentication); after a full charge the connector stays latched until key ON. Open (TBC): resume window, D2 voltage-match tolerance, the 58.4 V test voltage for other packs. Re-check when V2 is published.</p>"),
+ # ---- decoding with DBC names and value names
+ ("""function field(d, f) {
+  const [n, b, bit, len, sc = 1, u = ""] = f;
+  if (sc === "ascii") return { raw: null, v: Array.from(d).map(x => x >= 32 && x < 127 ? String.fromCharCode(x) : "·").join("") };
+  const raw = len < 8 ? (d[b] >> bit) & ((1 << len) - 1) : len === 8 ? d[b] : d[b] | (d[b + 1] << 8);
+  const v = raw * sc; return { raw, v: len === 1 ? (raw ? "1" : "0") : len < 8 ? String(raw) : (sc < 1 ? v.toFixed(1) : String(v)) + (u ? " " + u : "") };
+}
+const fv = (id, d, k) => field(d, SP[id].f[k]).v;""",
+  """function field(d, f) {
+  const [n, b, bit, len, sc = 1, u = "", ch = null] = f;
+  if (sc === "ascii") return { raw: null, v: Array.from(d).slice(0, len >> 3).map(x => x >= 32 && x < 127 ? String.fromCharCode(x) : "·").join("") };
+  const raw = len < 8 ? (d[b] >> bit) & ((1 << len) - 1) : len === 8 ? d[b] : d[b] | (d[b + 1] << 8);
+  const nm = ch ? ch[raw] : undefined;
+  if (nm !== undefined) return { raw, v: len < 8 || (sc === 1 && !u) ? raw + " " + nm : nm, nm };   // DBC value name (e.g. 1 Enabled, 65535 → Not_Available)
+  const v = raw * sc; return { raw, v: (sc < 1 ? v.toFixed(1) : String(v)) + (u ? " " + u : "") };
+}
+const FI = {}; for (const id in SP) SP[id].f.forEach((f, k) => FI[f[0]] = [+id, k]);
+const sv = (d, name) => field(d, SP[FI[name][0]].f[FI[name][1]]);"""),
+ ("""function short(id, d) {
+  const g = k => fv(id, d, k);
+  const AUTH = ["pending", "failed", "success", "in progress"];
+  switch (id) {
+    case 0x500: return `enabled ${g(6)} · stop ${g(8)} · EV errors ${H2(d[0])} · I_req ${g(10)} · V_target ${g(11)} · V_limit ${g(12)}`;
+    case 0x501: return `protocol ${g(0)} · SoC ${g(1)} · max ${g(2)} · est ${g(3)}`;
+    case 0x502: return `voltage control ${g(0)}`;
+    case 0x503: return `mode DC ${g(0)} · EV latch ${g(1)} · EV error ${g(2)}`;
+    case 0x505: return `battery ${g(0)} · current ${g(1)}`;
+    case 0x508: return `incompatible ${g(2)} · auth ${AUTH[(d[0] >> 4) & 7] || (d[0] >> 4) & 7} · ready ${g(7)} · status ${g(6)} · stop ${g(5)} · unlock ${g(10)} · avail ${g(12)} · V_limit ${g(13)}`;
+    case 0x509: return `power ${g(1)} · V ${g(2)} · I ${g(3)} · remaining ${g(4)}`;
+    case 0x510: return `voltage control ${g(0)}`;
+    case 0x50A: return `DC ${g(1)} · AC ${g(0)} · safe to unlatch ${g(2)} · errors ${H2(d[1])}`;
+  }
+  return "“" + field(d, SP[id].f[0]).v.replace(/·+$/, "") + "”";
+}""",
+  """// trace column: DBC signal names, raw value for flags and enums, physical value otherwise
+const SHORT = {
+  0x500: ["EV_ChargingEnabled", "EV_ChargingStopControl", "EV_ReqDCCurrent", "EV_DCVoltageTarget", "EV_DCVoltageLimit", "EV_ChargingPosition"],
+  0x501: ["EV_BatterySoC", "EV_ControlProtocolNum", "EV_EstChargingTime", "EV_MaxChargingTime"],
+  0x502: ["EV_VoltageControlOption"], 0x503: ["EV_ConnectorLatchStatus", "EV_ReqChargingMode", "EV_ChargingError"],
+  0x505: ["EV_BMSBattVoltage", "EV_BMSChargingCurrent"],
+  0x508: ["SE_EVIncompatibility", "SE_EVAuthStatus", "SE_ChargingDisable", "SE_Ready", "SE_Status", "SE_StopControl", "SE_ReqUnlockLatch", "SE_AvailDCCurrent", "SE_ConfirmedDCVoltLimit"],
+  0x509: ["SE_DCOutputVoltage", "SE_DCOutputCurrent", "SE_AvailDCPower", "SE_RemainingChgTime"],
+  0x510: ["SE_VoltageControlOption"], 0x50A: ["SE_SafeToUnlatch", "SE_DCChargingCapability"] };
+function short(id, d) {
+  const s = SHORT[id];
+  if (!s) return "“" + field(d, SP[id].f[0]).v.replace(/·+$/, "") + "”";
+  let out = s.map(n => { const x = sv(d, n), f = SP[FI[n][0]].f[FI[n][1]]; return `${n}=${f[3] < 8 ? x.raw : x.nm || x.v}`; }).join(" · ");
+  if (id === 0x500 && d[0]) out += ` · EV errors ${H2(d[0])}`; if (id === 0x50A && (d[1] || d[2])) out += ` · faults ${H2(d[1])} ${H2(d[2])}`;
+  return out;
+}"""),
+ ('<span class="dec">${short(id, d)}</span>', '<span class="dec" title="${short(id, d)}">${short(id, d)}</span>'),
+ ("""const STDESC = { "A": "Idle, CAN silent", "B1": "Detection", "B2": "Handshake", "B2A": "VIN authentication", "B3": "Latching", "B4": "Waiting for permission", "D1": "Short-circuit test",
+  "D2": "Energy-transfer start", "D3": "Energy transfer", "D4": "Termination", "E1": "Safe to unlatch, end", "A ": "Unplugged, idle" };""",
+  """const STDESC = { "A": "Idle: EVSE transmitting, no scooter yet", "B1": "EV detected on CAN", "B2": "Compatibility check", "B2A": "Authentication (VIN)", "B3": "Latching / latch check",
+  "B4": "Permission", "D1": "Safety checks: OCV and short-circuit test", "D2": "Start: voltage match", "D3": "Charging (CC → CV)", "PAUSE": "Key ON: paused, session kept",
+  "D4": "End of charge: ramp-down", "E1": "Complete: latched until key ON", "UNLATCH": "Key ON: scooter unlatched", "A ": "Back to idle, EVSE transmitting" };"""),
+ # ---- frame names
+ ("`<option value=\"${id}\">${IDH(id)} · ${SP[id].n}</option>`", "`<option value=\"${id}\">${IDH(id)} · ${SP[id].n} · ${SP[id].h}</option>`"),
+ ("<b>${sp.n}</b></p>", "<b>${sp.n}</b> <span class=\"small\">${sp.h}</span></p>"),
+ ("const loc = ([, b, bit, len, sc]) => sc === \"ascii\" ? \"B0–B7\" :", "const loc = ([, b, bit, len, sc]) => sc === \"ascii\" ? `B0–B${(len >> 3) - 1}` :"),
+ ("<td>${SP[id].n}</td>", "<td>${SP[id].n}<br><span class=\"small\">${SP[id].h}</span></td>"),
+ # ---- run / speed / panels
+ ("R = CANSim.simulate({ pack: $(\"pack\").value, soc0: +$(\"soc\").value / 100 }); F = R.frames;",
+  "R = CANSim.simulate({ pack: $(\"pack\").value, soc0: +$(\"soc\").value / 100, keyOn: $(\"key\").value === \"1\" }); F = R.frames;"),
+ ('"session, plug-in to unplug"', '"power ON to idle again"'),
+ ("CV phase and stop come from the illustrative BMS model (C/20 termination).`;",
+  "CV phase and stop come from the illustrative BMS model (C/20 termination).${R.keyOn ? \" The gap in current is the key-ON pause.\" : \"\"}`;"),
+ ("""  const d3 = R.states.find(s => s.st === "D3"); return (cur > d3.t0 + 3 && cur < d3.t1 - 3) ? 600 : 1;""",
+  """  const s = stateAt(cur);
+  if (s.st === "D3" && cur > s.t0 + 3 && cur < s.t1 - 3) return 600;            // each charging period (before and after a key-ON pause)
+  if ((s.st === "PAUSE" || s.st === "E1") && cur > s.t0 + 2 && cur < s.t1 - 1) return 10;
+  return 1;"""),
+ ("""  $("kvEv").innerHTML = kv([0x500, 0x501, 0x503], { 0x500: [0, 1, 3, 5, 6, 7], 0x501: [1, 3], 0x503: [0, 1] });
+  $("kvCh").innerHTML = kv([0x508, 0x509, 0x50A], { 0x508: [3, 4, 5, 6, 8, 9], 0x509: [1, 2, 3, 4], 0x50A: [1, 2] });""",
+  """  const pick = list => { const o = {}; for (const n of list) (o[FI[n][0]] = o[FI[n][0]] || []).push(FI[n][1]); return o; };
+  const EVK = ["EV_ChargingEnabled", "EV_ChargingStopControl", "EV_ReqDCCurrent", "EV_DCVoltageLimit", "EV_ControlProtocolNum", "EV_BatterySoC", "EV_EstChargingTime",
+    "EV_ReqChargingMode", "EV_ConnectorLatchStatus", "EV_BMSBattVoltage", "EV_BMSChargingCurrent"];
+  const CHK = ["SE_EVIncompatibility", "SE_WaitForAuth", "SE_EVAuthStatus", "SE_StopControl", "SE_Status", "SE_Ready", "SE_ChargingDisable", "SE_ReqUnlockLatch", "SE_RatedDCVoltage",
+    "SE_AvailDCCurrent", "SE_ConfirmedDCVoltLimit", "SE_AvailDCPower", "SE_DCOutputVoltage", "SE_DCOutputCurrent", "SE_SafeToUnlatch"];
+  $("kvEv").innerHTML = kv([0x500, 0x501, 0x503, 0x505], pick(EVK));
+  $("kvCh").innerHTML = kv([0x508, 0x509, 0x50A], pick(CHK));"""),
+ ("`<p class=\"small\">No frames yet: the bus is silent until the connector is plugged in (state A).</p>`",
+  "`<p class=\"small\">No frames yet: the charger starts transmitting at power ON (t = 0).</p>`"),
+ ("$(\"soc\").onchange = $(\"pack\").onchange = () => { setPlay(false); run(); };",
+  "$(\"soc\").onchange = $(\"pack\").onchange = $(\"key\").onchange = () => { setPlay(false); run(); };"),
+ ("const name = `V900_ideal_CAN_${R.pack === CANSim.PACKS.lfp ? \"LFP\" : \"NMC\"}_",
+  "const name = `V900_750W_ideal_CAN_${R.pack === CANSim.PACKS.lfp ? \"LFP\" : \"NMC\"}${R.keyOn ? \"_keyON\" : \"\"}_"),
+ (".ev div{display:grid;grid-template-columns:6.5em 3em minmax(0,1fr)", ".ev div{display:grid;grid-template-columns:6.5em 5em minmax(0,1fr)"),
+ # ---- decoder value column: DBC value name only (raw is in its own column), wrap long names; clock-style times after 10 min
+ ("td.r{text-align:right;white-space:nowrap}", "td.r{text-align:right;white-space:nowrap}#dec td.r:last-child{white-space:normal}select{max-width:100%}"),
+ ('<td class="r mono">${x.v}</td></tr>`; }).join("")}</tbody></table>', '<td class="r mono">${x.nm !== undefined ? wb(x.nm) : x.v}</td></tr>`; }).join("")}</tbody></table>'),
+ ('margin-right:6px"></span>${f[0]}</td>', 'margin-right:6px"></span>${wb(f[0])}</td>'),
+ ("const PAL = [", "const wb = s => String(s).replace(/_/g, \"_<wbr>\");   // break long DBC names after underscores\nconst PAL = ["),
+ ('${nar ? "" : "CAN_H / CAN_L · 120 Ω each end · "}500 kbit/s · detection by CAN (no CP, no PP sense)</text>',
+  '${nar ? "500 kbit/s · CAN-only detection" : "CAN_H / CAN_L · 120 Ω each end · 500 kbit/s · detection by CAN (no CP, no PP sense)"}</text>'),
+ ('  for (let i = 0; i < ev.length; i++) ev[i].className = i < ci ? "past" : i === ci ? "cur" : "";',
+  '  for (let i = 0; i < ev.length; i++) ev[i].className = i < ci ? "past" : i === ci ? "cur" : "";\n  const box = $("events"); if (box.dataset.ci !== String(ci) && ev[Math.max(ci, 0)]) { box.dataset.ci = ci; box.scrollTop = ev[Math.max(ci, 0)].offsetTop - ev[0].offsetTop - 30; }'),
+ ("const fmtT = t => t.toFixed(6),", "const clk = (t, dp = 0) => { if (t < 600) return t.toFixed(dp ? 3 : 2) + \" s\"; const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;\n  return (h ? h + \":\" + String(m).padStart(2, \"0\") : m) + \":\" + s.toFixed(dp).padStart(dp ? dp + 3 : 2, \"0\"); };\nconst fmtT = t => t.toFixed(6),"),
+ ('${s.st.trim()} · ${s.t0 < 600 ? s.t0.toFixed(2) + " s" : hm(s.t0)}', '${s.st.trim()} · ${clk(s.t0)}'),
+ ('${e.t < 600 ? e.t.toFixed(3) + " s" : hm(e.t)}', '${clk(e.t, 2)}'),
 ]
 def ap(t, subs, f):
     for a, b in subs:
-        assert t.count(a) == 1, (f, a[:60], t.count(a)); t = t.replace(a, b)
+        assert t.count(a) == 1, (f, a[:70], t.count(a)); t = t.replace(a, b)
     return t
-eng = ap(open(f"{S}/engine.js", encoding="utf-8").read(), E, "engine")
-page = ap(open(f"{S}/page.html", encoding="utf-8").read(), P, "page")
-open("engine.js", "w", encoding="utf-8").write(eng); open("page.html", "w", encoding="utf-8").write(page)
+page = ap(open("page_base_revB.html", encoding="utf-8").read(), P, "page")
+open("page.html", "w", encoding="utf-8").write(page)
 assert page.count("/*ENGINE*/") == 1
 open("index.html", "w", encoding="utf-8").write(page.replace("/*ENGINE*/", eng))
-print("ok", len(E) + len(P), "changes")
+print("ok: SPEC", len(TX), "frames,", sum(len(json.loads(l.split(": ", 1)[1][:-1])["f"]) for l in lines), "fields;", len(P), "page patches")
