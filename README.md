@@ -36,11 +36,11 @@ Issued 02-Dec-2026. This package holds two variants of the same 900 W DC-only ho
 | Folder | Contents |
 |---|---|
 | `00_Change_Impact` | **v900_delta.py**: the file that defines every change against T7-D09 V2 (V-01…V-79). **V900-CIA-001**: the change impact workbook (register with old and new text, requirement detail, ripple to tests / safety / DFMEA, deviations, affected documents, unchanged items, open items) |
-| `01_Requirements` | SOR (SE-SOR-V900-001) and SyRS (SE-SyRS-V900-001), generated from the V2 sources plus the delta |
+| `01_Requirements` | SOR (SE-SOR-V900-001 Rev B) and SyRS (SE-SyRS-V900-001), generated from the V2 sources plus the delta. **SyRS Rev C** (`V900_SyRS_SE-SyRS-V900-001_RevC.xlsx`) is the current design: 750 W, the charger transmits first, key-ON pause / resume, connector latched after a full charge. 285 system and 48 subsystem requirements, plus sheets for states (17), transitions (40), protection (50 rows), error codes, parameters (78) and the status light. Rev B is kept for reference |
 | `02_Verification` | DVP&R, EVT plan, DVT plan, DFMEA for V900 |
-| `03_Figures` | Fig. 3-V900 (charger state machine, CAN-only detection), Fig. 11-V900 (system flow with CAN IDs, no CP), Fig. 12-V900 (interface, withdrawal timing, safety chain), Fig. 13-V900 (DFMEA boundary diagram), system block diagram, charging flow (750 W, key-ON resume) and signal timing per state. All five working diagrams are also in one multi-page draw.io file, `V900_All_Diagrams.drawio` (System Block, Charging Flow, State Machine, State Machine with CAN names, Timing Diagram). The diagrams also come as separate editable draw.io files and reflect the 750 W / key-ON resume decisions, which are not yet in the Rev B documents |
+| `03_Figures` | Fig. 3-V900 (charger state machine, CAN-only detection), Fig. 11-V900 (system flow with CAN IDs, no CP), Fig. 12-V900 (interface, withdrawal timing, safety chain), Fig. 13-V900 (DFMEA boundary diagram), system block diagram, charging flow (750 W, key-ON resume) and signal timing per state. All five working diagrams are also in one multi-page draw.io file, `V900_All_Diagrams.drawio` (System Block, Charging Flow, State Machine, State Machine with CAN names, Timing Diagram). The diagrams also come as separate editable draw.io files and reflect the 750 W / key-ON resume decisions, which are in SyRS Rev C but not yet in the SOR, DVP or DFMEA (still Rev B) |
 | `04_CAN` | **V900 CAN matrix SE-CAN-V900-001 Rev B** (`V900_CAN_Matrix_SE-CAN-V900-001_RevB.xlsx`: messages, signals, signal / node matrix, byte layout, value tables, signal values per state, timing, faults, name mapping, open items; current design, LECCS names). Protocol DBC and the V900 CANoe package: CAN-only charger node, test module TC-01…16, 12 ASC traces, CAN matrix, plots. Frame layout as in V2; message and signal names as in the LECCS repo DBC `IS_17017_31_Updated.dbc` (Dec 2026, see below) |
-| `05_Generator_Sources` | Python sources that rebuild the V900 set from the V2 sources and the delta |
+| `05_Generator_Sources` | Python sources that rebuild the V900 set from the V2 sources and the delta. `syrs750/` builds SyRS Rev C from the Rev B data plus `revc_reqs.py` (requirement edits and new requirements) and `revc_tables.py` (states, transitions, protection, parameters, status light, error codes, tests, TBC items) |
 | `06_Simulator` | Interactive CAN session simulator for V900, a single offline HTML file. It follows the current design (750 W, the charger transmits first, detection by CAN with no CP and no PP sense, key-ON pause and resume without re-authentication, connector latched after a full charge until key ON). Signal names, value names and scaling are generated from the DBC by `05_Generator_Sources/sim/make_sim.py` |
 
 ## Key differences in V900
@@ -52,7 +52,7 @@ Rev B reflects the actual V900 hardware: no CP, no PP feedback, no latch sense, 
 - **End of session:** no EV frame for 1.2 s with the output off → state A.
 - **Emergency path:** current-collapse detector (E308) covers both the scooter opening its contactor under load and a pull under load (the scooter opens its contactor ≤ 20 ms after losing PP, IR-01). E301 / E302 are not used.
 - **Withdrawal under load:** on a fast pull the DC pins part about 2 ms after PP, before anything can stop the current. The connector latch is the real protection (SOR Calcs I).
-- **Standard Type 7 EVs:** never start CAN, so the charger stays silent in A and never energises (SAF-009).
+- **Standard Type 7 EVs:** never start CAN, so they see only the charger's standby frames and are never energised (SAF-009). Since SyRS Rev C the charger transmits from power ON (deviation D-03).
 - **CAN:** frame layout unchanged.
 - **Signal names (Dec 2026):** the V900 DBC, CANoe package, CAN matrix, simulator and diagrams use the message and signal names of the LECCS repo DBC `IS_17017_31_Updated.dbc` (for example `se_param_1`, `ev_supply_equipment_ready`, `available_dc_output_current`). ID, protocol ID and VIN frames carry one text signal each. Two V1 signals of the original `IS_17017-31.dbc` are kept at byte 1 bit 4 (`wait_request_to_delay_energy_transfer`, `waiting_state_before_charging_start`). `digital_communication_toggle` and `control_protocol_number` appear in two messages, so always name the message with them. The old-to-new mapping is in `V900/05_Generator_Sources/can/leccs_names.py`. The T7-D09 V2 set and the Rev B workbooks still use the earlier names.
 - **Open decisions** (V900-CIA-001, sheet Open_Items):
@@ -61,6 +61,7 @@ Rev B reflects the actual V900 hardware: no CP, no PP feedback, no latch sense, 
   - TBC-27: acceptance of the residual risk H-14;
   - TBC-28: output V / I from the DC-DC module (assumed);
   - TBC-29: supply PE check (missing in current hardware).
+- **Open decisions in SyRS Rev C** (sheet TBC): short-circuit test voltage (TBC-33: Draft V2 3–15 V across 1000 Ω vs 58.4 V in the flow), mains limits (TBC-03, TBC-17), resume window (TBC-30), B4 permission timeout (TBC-31), safe-to-unlatch level (TBC-34), fault recovery split (TBC-47), end-of-charge criterion (TBC-48).
 
 ## Not in this zip
 
@@ -70,7 +71,7 @@ Rev B reflects the actual V900 hardware: no CP, no PP feedback, no latch sense, 
 ## Status
 
 - All workbooks recalculate with 0 formula errors.
-- SyRS quality gates: 13 pass; 8 compound statements are marked for review at SRR.
+- SyRS quality gates: 13 pass; 8 compound statements are marked for review at SRR. SyRS Rev C: 16 pass; 6 compound statements inherited from Rev B are marked for review at SRR.
 - CAN reference models: 0 failed checks (V2: 9 scenarios; V900: 12 scenarios, 173 checks).
 - CAPL: lint is clean. The code has not been compiled in CANoe yet.
 
