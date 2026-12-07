@@ -16,7 +16,7 @@ STATES = [
  dict(st="INIT", name="Power-on initialisation and self-test", alias="Standby State (A): Power ON / self-test", entry="Auxiliary supply up after power ON or after a restart from SHUTDOWN",
       act="Self-test: relay feedback (both poles open), output voltage sensors both sides of the relays plausible, insulation-measurement self-check, temperature sensors in range, power-module link (II-01), NVM / calibration CRC, aux rails, watchdog. Load paired-VIN list, schedules, counters; restore an interrupted session as PAUSE context.",
       out="Relays open; module disabled (Charger_OpReq = 0x02); V_OUT ≤ 10 V", s508="Not transmitted", s509="Not transmitted", evfr="Ignored", hmi="Starting up",
-      exit="Self-test passed → A (≤ 100 ms)", tmo="Self-test not finished in 3 s → SHUTDOWN (E502)", flt="Any self-test failure → SHUTDOWN (E502)", ocpp="— (BootNotification after A)",
+      exit="Self-test passed → A (≤ 100 ms); interrupted session inside its resume window → PAUSE", tmo="Self-test not finished in 3 s → SHUTDOWN (E502)", flt="Any self-test failure → SHUTDOWN (E502)", ocpp="— (BootNotification after A)",
       req="STM-001, STM-002, STM-003, SAF-004"),
  dict(st="A", name="Idle (standby, charger transmits first)", alias="Standby State (A); CAN matrix 'A idle'", entry="Self-test passed; session closed (no 500H for 1.2 s, output off); resume window expired; wake-up from SLEEP; UNAV cleared",
       act="Transmit standby frames; monitor supply, temperatures and faults; BLE advertising; keep schedules. Insulation measurement idle.",
@@ -72,7 +72,7 @@ STATES = [
       evfr="500H–503H, 505H, 580H–583H", hmi="Charging (with progress); Derated", exit="End of charge (battery_soc = 100 % with scooter stop, < 1 A at 60 V for 1 min, or app stop) → D4 → E1; key ON (stop then CAN off) → D4 at 200 A/s → PAUSE",
       tmo="500H / 501H / 503H / 505H missing 1000 ms → error shutdown (E304) → E3, then PAUSE rules", flt="Per Protection sheet → D4 with the class ramp → E3 or SHUTDOWN", ocpp="Charging (SuspendedEV at 0 A request)",
       req="STM-023 – STM-026, DCO-005 – DCO-021, DCO-025, DCO-026"),
- dict(st="PAUSE", name="Paused (key ON)", alias="Paused State (key ON); CAN matrix 'Key ON: pause'", entry="In D3 / D4 the scooter sets ev_charging_stop_control = 1 or ev_charging_enabled = 0, then its CAN stops (no 500H for 1.2 s) with battery_soc < 100 % and no EV fault; or CAN lost in D3 (after the E304 error shutdown)",
+ dict(st="PAUSE", name="Paused (key ON)", alias="Paused State (key ON); CAN matrix 'Key ON: pause'", entry="In D3 / D4 the scooter sets ev_charging_stop_control = 1 or ev_charging_enabled = 0, then its CAN stops (no 500H for 1.2 s) with battery_soc < 100 % and no EV fault; or CAN lost in D3 (after the E304 error shutdown); or restart after a supply loss with the session inside its resume window",
       act="Keep the session (VIN, energy, start time, authentication); start the resume window (10 min, TBC-30); keep transmitting", out="Off (ramped at 200 A/s); Charger_OpReq = 0x02",
       s508="ev_authentication_status = 2 (kept); evse_charging_disable = 1; ev_supply_equipment_status = 0; ev_supply_equipment_ready = 0; ev_supply_equipment_stop_control 1 → 0", s509="safe_to_unlatch_connector = 1 (I < 1 A, V ≤ 60 V)",
       evfr="None (scooter CAN off)", hmi="Paused", exit="500H back: compatibility re-checked, VIN read; same VIN → B3 (no re-authentication, D1 repeated); different VIN or no VIN in 5 s → close the paused session, new session at B2A (I606)",
@@ -82,11 +82,11 @@ STATES = [
       act="ev_supply_equipment_stop_control = 1; available_dc_output_current → 0; ramp ≥ 100 A/s (normal), ≥ 200 A/s (error, key ON); emergency < 1 A in 30 ms; open relays at I < 1 A; discharge to ≤ 60 V within 1 s; weld check 500 ms after opening",
       out="Ramp → off; Charger_OpReq → 0x02; Charger_CtrlMode = 0x03 at end of charge", s508="ev_supply_equipment_stop_control = 1; ev_supply_equipment_status → 0; ev_supply_equipment_ready → 0", s509="safe_to_unlatch_connector = 1 once I < 1 A and V ≤ 60 V",
       evfr="As D3 (none after a key-ON stop)", hmi="Charging → Complete / Paused / Fault", exit="Normal end → E1; key-ON stop → PAUSE; fault → E3 or SHUTDOWN; weld → SHUTDOWN (E212)",
-      tmo="Table 1 (normal: start ≤ 1 s); Table 2 (error: start ≤ 100 ms); emergency ≤ 30 ms", flt="Weld detected → SHUTDOWN (service)", ocpp="Finishing", req="CHG-014 – CHG-017, STM-026, STM-027, DCO-024"),
+      tmo="Normal: start ≤ 30 ms (Table 1, Table DD.4); error: start ≤ 100 ms (Table 2); emergency ≤ 30 ms", flt="Weld detected → SHUTDOWN (service)", ocpp="Finishing", req="CHG-014 – CHG-017, STM-026, STM-027, DCO-024"),
  dict(st="E1", name="Complete (connector stays latched)", alias="De-initializing State (E1); CAN matrix 'E1 complete (latched)'", entry="D4 complete after end of charge or app / button stop",
       act="Close the session record; leave the connector latched (no unlock request); wait without a time limit; a new permission starts a top-up (TBC-43)", out="Off; Charger_CtrlMode = 0x03 (charge complete); Charger_OpReq = 0x02",
       s508="evse_charging_disable = 1; ev_supply_equipment_stop_control = 0; request_to_unlock_latch = 0", s509="safe_to_unlatch_connector = 1", evfr="500H–503H, 505H until the scooter unlatches and stops CAN", hmi="Complete",
-      exit="Key ON: ev_connector_latch_status = 0, then no 500H for 1.2 s → A; new permission (ev_charging_enabled 0 → 1) → D1 (top-up)", tmo="None", flt="Supply fault: flags only", ocpp="Finishing → Available",
+      exit="No 500H for 1.2 s (key ON or scooter BMS asleep) → A; new permission (ev_charging_enabled 0 → 1) → D1 (top-up)", tmo="None", flt="Supply fault: flags only", ocpp="Finishing → Available",
       req="STM-028, STM-029, FUN-009, SES-007, SES-013, CHG-018"),
  dict(st="E3", name="Error (recoverable)", alias="Fault State: E2 recoverable (state drawing); CAN matrix 'E3'", entry="Error or emergency shutdown with a recoverable cause",
       act="Output off; fault flags held; event logged; recovery counter + 1; wait for the reset condition", out="Off; Charger_OpReq = 0x02",
@@ -125,8 +125,8 @@ TRANS = [
  ("T-20", "D1", "B4", "Permission withdrawn during the tests", "Test voltage off", "100 ms", "STM-018"),
  ("T-21", "D2", "D3", "Output within ±2 V of battery_voltage and current flowing", "ev_supply_equipment_status = 1", "100 ms", "STM-021"),
  ("T-22", "D2", "E3", "No match in 3 s or battery_voltage outside 30–120 V", "Error shutdown; E213", "100 ms", "STM-022"),
- ("T-23", "D3", "D4", "Scooter stop: ev_charging_stop_control = 1 or ev_charging_enabled = 0", "Normal shutdown (start ≤ 1 s, ≥ 100 A/s; 200 A/s for key ON)", "1 s", "STM-026"),
- ("T-24", "D3", "D4", "Button or app stop", "Normal shutdown; I601", "1 s", "SES-007"),
+ ("T-23", "D3", "D4", "Scooter stop: ev_charging_stop_control = 1 or ev_charging_enabled = 0", "Normal shutdown (≥ 100 A/s; 200 A/s for key ON)", "30 ms", "STM-026"),
+ ("T-24", "D3", "D4", "Button or app stop", "Normal shutdown; I601", "30 ms", "SES-007"),
  ("T-25", "D3", "D4", "Error fault (Protection sheet)", "Error shutdown: start ≤ 100 ms, ≥ 200 A/s", "100 ms", "FLT-001"),
  ("T-26", "D3", "D4", "Emergency fault (Protection sheet)", "Output < 1 A in 30 ms; ≤ 60 V in 1 s", "30 ms", "FLT-001, CHG-016"),
  ("T-27", "D4", "E1", "Normal end: I < 1 A, relays open, V ≤ 60 V, no weld", "Session closed; Charger_CtrlMode = 0x03; safe_to_unlatch_connector = 1", "1 s", "STM-027, STM-028"),
@@ -138,11 +138,15 @@ TRANS = [
  ("T-33", "PAUSE", "A", "Resume window (10 min, TBC-30) expired", "Close the session", "—", "SES-003"),
  ("T-34", "E3", "B4", "Cause cleared, 500H present, ev_connector_latch_status = 1, recoveries < 3", "charging_system_error → 0; fault flags cleared", "100 ms", "STM-030, CHG-020, SES-009"),
  ("T-35", "E3", "A / PAUSE", "No 500H for 1.2 s (PAUSE after an E304 CAN loss with a resumable session)", "Close or keep the session", "100 ms", "STM-030, SES-010"),
- ("T-36", "E1", "A", "ev_connector_latch_status = 0, then no 500H for 1.2 s", "Standby values", "100 ms", "STM-029"),
+ ("T-36", "E1", "A", "No 500H for 1.2 s (key ON or scooter BMS asleep)", "Standby values; latch stays under the scooter's control", "100 ms", "STM-029"),
  ("T-37", "E1", "D1", "ev_charging_enabled 0 → 1 with ev_charging_stop_control = 0 (top-up, TBC-43)", "Start D1 tests", "1 s", "SES-013"),
- ("T-38", "B1 – B4, D1", "A", "No 500H for 1.2 s (scooter gone) or ev_charging_stop_control = 1 before energisation", "Close the attempt; standby values", "100 ms", "CHG-022"),
+ ("T-38", "B1 – B4", "A", "No 500H for 1.2 s (scooter gone); in B1 also ev_charging_stop_control = 1", "Close the attempt; standby values", "100 ms", "CHG-022"),
  ("T-39", "SHUTDOWN", "INIT", "Restart (restart causes) or service reset from the app (service causes)", "Self-test", "—", "STM-031"),
  ("T-40", "Any energised", "Off (supply loss)", "V_IN < 150 V for 20 ms or bulk collapse", "Output off; session record written; resume rules apply after restart", "20 ms", "STM-032, INP-007"),
+ ("T-41", "INIT", "PAUSE", "Self-test passed and an interrupted session is still inside its resume window", "Restore the session context; start transmitting", "100 ms", "INP-007, SES-002"),
+ ("T-42", "B4", "B3", "503H ev_connector_latch_status = 0 without an unlock request", "Restart the 5 s latch timer", "100 ms", "PRT-012"),
+ ("T-43", "D1 / D2", "E3", "Reversed polarity (E211) or a CAN timeout (E304) before current flows", "Output off; fault flags", "100 ms", "PRT-009, COM-006"),
+ ("T-44", "D2", "D4", "Scooter stop or a fault before D3", "Shutdown of the matching class", "30 ms / 100 ms / 30 ms", "STM-026, FLT-001"),
 ]
 
 # ------------------------------------------------------------------ Protection (Rev C, LECCS flags)
@@ -170,7 +174,7 @@ PROT = [
  ("P-20", "F19", "Insulation trip in transfer", "R_iso", "Built-in insulation measurement", "≤ 50 Ω/V (6 kΩ at 120 V)", "±15 %", "≤ 10 s", "Start ≤ 100 ms", "D3", "Error shutdown", "Ramp; open relays", "E3; SHUTDOWN (service) after 3 in 24 h", "Cause gone", "charging_system_error + ev_supply_equipment_malfunction", "—", "GroundFailure", "E209", "SYS-ISO-008"),
  ("P-21", "—", "Reverse current", "I_OUT sign", "Output current sensor", "< −0.5 A", "±0.1 A", "10 ms", "Open relays ≤ 30 ms", "D2, D3", "Emergency shutdown", "Open relays", "SHUTDOWN (restart)", "Restart", "charging_system_error", "—", "PowerSwitchFailure", "E210", "SYS-PRT-008"),
  ("P-22", "—", "Reversed polarity at the connector", "V_EV-side sign", "Voltage sense on the EV side of the relays", "< −5 V", "±0.5 V", "—", "Block closure", "D1, D2", "Block start", "Do not close relays", "E3 (needs re-plug)", "Scooter leaves the bus", "charging_system_error", "—", "OtherError", "E211", "SYS-PRT-009"),
- ("P-23", "—", "Output relay weld", "V across each pole after opening", "Voltage sensing both sides", "> 10 V with the EV side live, 500 ms after opening", "±0.5 V", "500 ms", "Lock off", "D4, E1", "SHUTDOWN", "safe_to_unlatch_connector = 0 until the EV side is ≤ 60 V; app alert", "SHUTDOWN (service)", "Service reset", "charging_system_error + ev_supply_equipment_malfunction", "—", "PowerSwitchFailure", "E212", "SYS-PRT-010, SYS-PRT-011"),
+ ("P-23", "—", "Output relay weld", "Connector side vs charger side of each pole", "Voltage sensing both sides", "D1 pre-check: connector side > 10 V with the relays open and the module at the test voltage. D4: charger side within 10 V of a live EV side (> 60 V) 500 ms after opening", "±0.5 V", "500 ms", "Lock off", "D1, D4", "SHUTDOWN", "safe_to_unlatch_connector = 0 until the EV side is ≤ 60 V; app alert", "SHUTDOWN (service)", "Service reset", "charging_system_error + ev_supply_equipment_malfunction", "—", "PowerSwitchFailure", "E212", "SYS-PRT-010, SYS-PRT-011"),
  ("P-24", "—", "No voltage match in D2", "|V_OUT − 505H battery_voltage|", "Output voltage sensor", "> 2 V after 3 s, or battery_voltage outside 30–120 V (TBC-32)", "±0.3 %", "3 s", "Start ≤ 100 ms", "D2", "Error shutdown", "Output off", "E3", "Cause gone", "charging_system_error", "—", "OtherError", "E213", "SYS-STM-022"),
  ("P-25", "F22", "Latch opened under load", "503H ev_connector_latch_status", "CAN", "0 (Unlatched) while I > 1 A", "—", "1 frame", "Output < 1 A ≤ 30 ms after reception", "D2 – D4", "Emergency shutdown", "Open relays", "E3", "Scooter re-latches or leaves", "charging_system_error", "—", "ConnectorLockFailure", "E303", "SYS-PRT-013"),
  ("P-26", "F12", "CAN frame timeout / bus-off", "Rx time of 500H, 501H, 503H, 505H; bus state", "CAN controller", "> 1000 ms since the last frame; bus-off", "±10 ms", "1000 ms", "Start ≤ 100 ms after timeout", "D1 – D4", "Error shutdown", "Ramp ≥ 200 A/s; open relays", "E3, then PAUSE rules (SES-010)", "Frames back", "charging_system_error", "can_comm_fail", "EVCommunicationError", "E304", "SYS-COM-006, SYS-COM-015, SYS-CHG-015"),
@@ -190,7 +194,7 @@ PROT = [
  ("P-40", "—", "Auxiliary / safety-rail undervoltage", "Aux rails", "Supervisor IC", "< 90 % of nominal", "±2 %", "1 ms", "Relays drop out", "All", "Emergency shutdown", "Relay coils lose supply (fail-safe)", "Auto", "On recovery", "ev_supply_equipment_malfunction", "—", "InternalError", "E503", "SYS-SAF-002"),
  ("P-41", "—", "Power-module link lost (II-01)", "Report frames from the module", "Controller", "No valid report for 50 ms (TBC-35)", "—", "50 ms", "Start ≤ 100 ms", "All", "Error shutdown", "Module disables itself after 50 ms without commands", "E3; SHUTDOWN after 3 module restarts", "Link back", "ev_supply_equipment_malfunction", "—", "InternalError", "E310", "SYS-INT-003"),
  ("P-42", "F10", "Power-module fault / rectifier overload", "Module status and fault bits", "Power module", "Any fault bit; overload", "—", "1 report", "Derate, then stop ≤ 100 ms", "All", "Derate → Error shutdown", "Reduce current; stop if it persists", "E3; SHUTDOWN after 3 module restarts", "Module fault clears", "ev_supply_equipment_malfunction", "rectifier_overload_alarm", "InternalError", "E311", "SYS-INT-006"),
- ("P-43", "F23", "User stop (button or app)", "Button / BLE / OCPP command", "Firmware", "Short press or stop command", "Debounce 50 ms", "—", "Start ≤ 1 s", "D3", "Normal shutdown", "Ramp ≥ 100 A/s → E1", "—", "Next start", "ev_supply_equipment_stop_control", "—", "NoError", "I601", "SYS-HMI-004, SYS-SES-007"),
+ ("P-43", "F23", "User stop (button or app)", "Button / BLE / OCPP command", "Firmware", "Short press or stop command", "Debounce 50 ms", "—", "Start ≤ 30 ms after the debounce", "D3", "Normal shutdown", "Ramp ≥ 100 A/s → E1", "—", "Next start", "ev_supply_equipment_stop_control", "—", "NoError", "I601", "SYS-HMI-004, SYS-SES-007"),
  ("P-44", "—", "App / backend link lost", "BLE / Wi-Fi / OCPP connection", "Connectivity MCU", "No link > 60 s", "—", "60 s", "Continue charging", "All", "Info", "Keep schedule and limits; buffer events", "Auto", "On reconnect", "—", "—", "NoError", "I602", "SYS-CNX-006"),
  ("P-45", "F16", "Authentication failed or not completed", "Paired list / owner approval", "Firmware", "VIN not paired and no approval within 60 s", "—", "60 s", "No energisation", "B2A", "Block start", "ev_authentication_status = 1 Failed; → A", "Auto", "Scooter silent 1.2 s or owner approval", "ev_authentication_status = 1", "—", "NoError", "I603", "SYS-CNX-008, SYS-STM-014"),
  ("P-46", "—", "No permission in B4", "500H ev_charging_enabled", "Firmware timer", "≠ 1 for 60 s with no EVSE hold (TBC-31)", "—", "60 s", "Unlock request", "B4", "Info", "request_to_unlock_latch = 1 with safe_to_unlatch_connector = 1; one more handshake", "Auto", "Scooter leaves", "request_to_unlock_latch = 1", "—", "NoError", "I604", "SYS-SES-011"),
@@ -280,7 +284,8 @@ par("CAN", "Cycle of 584H – 587H", 1000, "ms", "±50 ms", "Draft V2", "Fixed",
 par("CAN", "EV frame timeout (500H, 501H, 503H, 505H) in D1 – D4", 1000, "ms", "±10 ms", "Draft V2 FF.1", "Fixed", "COM-006, P-26")
 par("CAN", "Session close: no 500H, output not energised", 1.2, "s", "±10 ms", "V900", "Fixed", "CHG-022, P-50")
 par("CAN", "First 500H → B1", 100, "ms", "max", "V900", "Fixed", "STM-006")
-par("CAN", "TX latency after a state change", 100, "ms", "max", "Derived", "Fixed", "STM-034")
+par("CAN", "TX latency after a state change or a fault (next transmitted frame)", 120, "ms", "max", "Timing_Budget TB-17, TB-18", "Fixed", "STM-034, COM-009")
+par("CAN", "Handling of received 500H / 503H", 5, "ms", "max", "Timing_Budget", "Fixed", "SSR-FW-010", "TBC-50")
 par("CAN", "Bus occupancy when alone (no ACK)", 10, "%", "max", "Derived", "Fixed", "COM-014", "TBC-41")
 par("States", "Self-test time", 3, "s", "max", "Derived", "Fixed", "STM-001")
 par("States", "INIT → A", 100, "ms", "max", "Derived", "Fixed", "STM-003")
@@ -314,7 +319,7 @@ par("Output", "Current at Ireq = 0", 0.2, "A", "max", "Draft V2 Table BB.1", "Fi
 par("Output", "Ramp up / normal down / error down / key-ON down", "≥ 20 / ≥ 100 / ≥ 200 / 200", "A/s", "", "Draft V2 BB.4; the V900 charging flow", "Fixed", "DCO-010 – DCO-012, STM-026")
 par("Output", "CV band around dc_output_voltage_target_parameter", "+2 / −5", "V", "", "Draft V2 BB.5", "Fixed", "STM-024")
 par("Output", "available_dc_output_current changes", "≤ 1 per 20", "s", "", "Draft V2 EE.5", "Fixed", "DCO-021")
-par("Output", "Normal shutdown start / error shutdown start / emergency", "≤ 1 s / ≤ 100 ms / < 1 A in 30 ms", "—", "", "Draft V2 Tables 1, 2; 6.4.10.4", "Fixed", "CHG-014 – CHG-016")
+par("Output", "Normal shutdown start / error shutdown start / emergency", "≤ 30 ms / ≤ 100 ms / < 1 A in 30 ms", "—", "", "Draft V2 Tables 1, 2, DD.4; 6.4.10.4; Timing_Budget", "Fixed", "CHG-014 – CHG-016", "TBC-49")
 par("Output", "Output ≤ 60 V after shutdown", 1, "s", "max", "Draft V2 6.4.10.4", "Fixed", "DCO-024")
 par("Protection", "OV vs target / persistence", "target + 1 % / 1 s", "—", "±0.3 %", "Draft V2 6.4.9", "Fixed", "PRT-004, P-14")
 par("Protection", "OV vs EV limit / persistence", "limit + max(1.5 V, 2 %) / 2 s", "—", "±0.3 %", "Draft V2 6.4.9", "Fixed", "PRT-005, P-15")
@@ -335,6 +340,9 @@ par("Temperature", "Cord entry derate / trip / reset", "60 / 70 / 50", "°C", "�
 par("Temperature", "Start threshold (heatsink) in B1", 80, "°C", "±2 °C", "V900 charging flow (high temperature → wait)", "Factory", "STM-009, P-37", "TBC-20")
 par("Temperature", "Enclosure surface model derate", 58, "°C", "±2 °C", "Rev B", "Fixed", "THM-002, P-34")
 par("Internal", "Command period controller → module", 10, "ms", "max", "Proposal", "Fixed", "INT-001", "TBC-35")
+par("Internal", "Protection task period", 1, "ms", "max", "Timing_Budget", "Fixed", "FLT-012", "TBC-50")
+par("Internal", "Module hardware disable / relay opening", "≤ 2 / ≤ 15", "ms", "", "Timing_Budget", "Fixed", "SSR-CTL-008, SSR-CTL-009", "TBC-50")
+par("Internal", "Auxiliary hold-up after mains loss", 60, "ms", "min", "Timing_Budget TB-21", "Fixed", "SSR-AUX-004", "TBC-50")
 par("Internal", "Report period module → controller", 5, "ms", "max", "Rev B TBC-28", "Fixed", "INT-002", "TBC-35")
 par("Internal", "Link timeout (both directions)", 50, "ms", "", "Proposal", "Fixed", "INT-003", "TBC-35")
 par("Logging", "Session records / RTC drift / CAN trace", "500 / ≤ 2 min per month / 60 s", "—", "", "Rev B; derived", "Fixed", "MTR-002, LOG-004, LOG-005", "TBC-44")
@@ -371,13 +379,13 @@ TCS_NEW = [
  ("TC-STM-05", "Safety check (D1)", "DVT", "T", "R3 1000 Ω ±5 % with S3; insulation fault box; polarity reversal", "Run D1 with S3 open / closed, R_iso above / below threshold, reversed polarity; 3 consecutive failures", "S3 closed: stay in D1, short_circuit_detected = 1 after the 3rd, SHUTDOWN; test voltage 3–15 V across R3; insulation / polarity blocked", "Internal / NABL"),
  ("TC-STM-06", "Start of energy transfer (D2)", "DVT", "T", "Battery emulator 30–120 V; scooter simulator", "Vary battery_voltage and its offset to the real pack; delay the contactor", "Same-cycle flag changes; match ±2 V before current; status = 1 ≤ 100 ms after current; no match in 3 s → E213", "Internal"),
  ("TC-STM-07", "Charging control (D3)", "DVT", "T", "Battery emulator; scooter simulator; power analyser", "CC at 5 / 10 / 20 A; CV with and without voltage control option; supply 180–264 V; temperature derating", "I = min(request, available, 750 W ÷ V, derating) within Table BB.1; CV band +2 / −5 V; 509H ≤ 20 ms old; ≤ 1 change per 20 s", "Internal"),
- ("TC-STM-08", "End of charge and complete (D4, E1)", "DVT", "T", "Scooter simulator", "BMS stop at 100 %; < 1 A at 60 V for 1 min; app stop; key ON after E1; new permission in E1", "Normal ramp ≥ 100 A/s; flags per States sheet; request_to_unlock_latch stays 0; latched until key ON; A 1.2 s after CAN stops; top-up from E1", "Internal"),
+ ("TC-STM-08", "End of charge and complete (D4, E1)", "DVT", "T", "Scooter simulator", "BMS stop at 100 %; < 1 A at 60 V for 1 min; app stop; key ON after E1; new permission in E1", "Normal stop starts ≤ 30 ms and reaches < 1 A within Iro/20 s at 20 A and 1.5 A; ramp ≥ 100 A/s; flags per States sheet; request_to_unlock_latch stays 0; latched until key ON; A 1.2 s after CAN stops; top-up from E1", "Internal"),
  ("TC-STM-09", "Sleep and wake-up", "DVT", "T", "Scooter simulator; power analyser", "Idle 10 min; wake by CAN frame, button, app, schedule", "SLEEP after 10 min; standby frames continue; wake ≤ 100 ms; standby power within INP-014", "Internal"),
  ("TC-STM-10", "SHUTDOWN, restart and supply loss", "DVT", "T", "Fault injection; programmable AC source", "Inject each non-recoverable fault in each state; power-cycle; service reset; supply loss in D3", "SHUTDOWN ≤ 100 ms; CAN continues with charging_system_error = 1; exit only as specified; record written ≤ 20 ms on supply loss", "Internal"),
  ("TC-SES-01", "Key-ON pause and resume", "DVT", "T", "Scooter simulator (key ON/OFF script); second scooter VIN", "Key ON in D3; key OFF after 1 / 9 / 11 min; return with a different VIN; CAN dropout without a stop", "PAUSE entered; same VIN → B3 without re-auth and D1 repeated; different VIN → new session (I606); window expiry → A; one session record", "Internal"),
  ("TC-SES-02", "Schedule, button and app start / stop", "DVT", "D", "Owner app; scooter simulator", "Schedule a start; start now by button and by app; stop by button and by app", "Hold shown as Scheduled; start ≤ 1 s after the schedule; override for this session only; stop → E1 (I601), latched", "Internal"),
  ("TC-COM-04", "CAN robustness and invalid data", "DVT", "T", "CAN stress tool; scooter simulator", "Charger alone on the bus; bus-off; DLC ≠ 8; Not_Available values; out-of-range requests; jitter measurement", "No bus-off alone; ≤ 10 % occupancy; error-active ≤ 1 s after the first ACK; invalid frames ignored; requests limited to ratings; cycle 100 ± 10 ms", "Internal"),
- ("TC-FLT-01", "Fault reactions, flags and recovery", "DVT", "T", "Fault injection for every Protection row", "Inject each fault in each state where it is active; clear it; repeat 3 times", "Reaction class, time, flags, code and recovery exactly as the Protection sheet; 3rd recovery → stays in E3", "Internal"),
+ ("TC-FLT-01", "Fault reactions, flags, recovery and priority", "DVT", "T", "Fault injection for every Protection row; scooter simulator", "Inject each fault in each state where it is active; clear it; repeat 3 times. Inject pairs of conditions in the same cycle (fault + stop, permission + timeout, hold + start command, supply fault + resume)", "Reaction class, time, flags, code and recovery exactly as the Protection sheet; 3rd recovery → stays in E3; simultaneous conditions resolved in the rank order of the States sheet; protection task ≤ 1 ms", "Internal"),
  ("TC-INT-02", "Controller ↔ power-module interface", "DVT", "T", "Module interface analyser; fault injection", "Check command and report periods; break the link both ways; inject module faults", "Commands ≤ 10 ms, reports ≤ 5 ms; module output off 50 ms after the last command; controller E310 after 50 ms; E311 on module faults", "Internal"),
  ("TC-LOG-01", "Session records, counters and fault log", "DVT", "D", "Owner app; CSV export", "Run sessions with pauses, recoveries and faults; export", "Every field of LOG-001 present and correct; counters increment; CAN trace of 60 s stored before each fault", "Internal"),
  ("TC-MFG-01", "End-of-line test and traceability", "PVT", "I", "EOL station; golden sample", "Run the EOL sequence on 30 pilot units", "All steps executed and logged; ≤ 180 s; serial in 584H/585H; labels and QR traceable; debug locked", "Production"),
@@ -395,7 +403,7 @@ DV_NEW = [
  ("DV-STM-04", "Charging control and end of charge (D3, D4, E1)", "EDP", "TC-STM-07", "Internal; battery emulator", "Control limits, CV band, 509H freshness, end-of-charge values, connector stays latched", "Test Eng",
   ["STM-023", "STM-024", "STM-025", "STM-026", "STM-027", "STM-028", "STM-029", "FUN-009", "SES-013", "DCO-025", "DCO-026"]),
  ("DV-STM-05", "Fault handling, E3 recovery and SHUTDOWN", "EDP", "TC-FLT-01", "Internal; fault injection", "Every Protection row: class, time, flags, code, recovery; SHUTDOWN entry ≤ 100 ms and exit rules", "FW Eng",
-  ["STM-030", "STM-031", "STM-032", "SES-009", "FLT-001", "FLT-002", "FLT-003", "FLT-004", "FLT-005", "FLT-006", "FLT-007", "FLT-008", "FLT-010", "FLT-011"]),
+  ["STM-030", "STM-031", "STM-032", "STM-035", "SES-009", "FLT-001", "FLT-002", "FLT-003", "FLT-004", "FLT-005", "FLT-006", "FLT-007", "FLT-008", "FLT-010", "FLT-011", "FLT-012"]),
  ("DV-SES-01", "Key-ON pause and resume", "ED", "TC-SES-01", "Internal; scooter simulator with key script", "Pause / resume / new VIN / window expiry as SES-001 – SES-006, SES-010", "FW Eng",
   ["FUN-008", "SES-001", "SES-002", "SES-003", "SES-004", "SES-005", "SES-006", "SES-010"]),
  ("DV-SES-02", "Schedule, button and app start / stop", "ED", "TC-SES-02", "Internal; owner app", "Hold, override and stop behave as SES-007 / SES-008", "Test Eng", ["SES-007", "SES-008"]),
@@ -434,7 +442,7 @@ TBC_MOD = {
  "TBC-03": ("Supply voltage bands", "Full power 205–264 V; derate 180–205 V; cut-off < 180 V for 1 s (the V900 charging flow); module input range > 85 to < 265 V (Idle state)", None, "Module rating; Rev B used 207 / 176 V", "Systems Eng"),
  "TBC-17": ("Abnormal supply voltage & surge", "OV trip 265 V after 100 ms (the V900 Idle state < 265 V; Rev B 276 V); 300 V for 1 h withstand; surge 1 kV L-L / 2 kV L-E", None, "MOV and module voltage rating", "Systems Eng"),
  "TBC-20": ("Protection & fault-handling settings", "OC persistence 1 s; plug temp trip 70 °C; input trip 5.5 A for 5 s; start threshold 80 °C; 3 handshake attempts; 3 recoveries per session; bulk ≤ 60 V in 10 s", None, "Nuisance trips vs HARA coverage", "Safety Eng"),
- "TBC-25": ("Scooter interface requirement IR-01", "Scooter starts CAN ≤ 500 ms after its PP detection; on key ON sends ev_charging_stop_control = 1 before it stops CAN; opens its contactor ≤ 20 ms after PP-Detect loss; stops CAN when unplugged; keeps the connector latched after a full charge until key ON", None, "Pause / resume, withdrawal stop and session start / end depend on it; must be in the scooter interface agreement", "Systems Eng + scooter OEM"),
+ "TBC-25": ("Scooter interface requirement IR-01", "Scooter starts CAN ≤ 500 ms after its PP detection; sends 588H–58AH after every CAN start, even when it sees ev_authentication_status = 2 (resume after a pause); on key ON sends ev_charging_stop_control = 1 before it stops CAN; opens its contactor ≤ 20 ms after PP-Detect loss; stops CAN when unplugged; keeps the connector latched after a full charge until key ON", None, "Pause / resume, withdrawal stop and session start / end depend on it; must be in the scooter interface agreement", "Systems Eng + scooter OEM"),
 }
 TBC_NEW = [
  ("TBC-30", "Resume window after a key-ON pause", "10 min; VIN wait 5 s after the scooter returns", "Unattended pause keeps the session; too short → users re-authorise often", "Product Mgmt"),
@@ -455,9 +463,11 @@ TBC_NEW = [
  ("TBC-45", "End-of-line test time", "≤ 180 s per unit", "Line capacity, fixture cost", "Mfg Eng"),
  ("TBC-46", "Production cost target", "Programme target not yet given (INR)", "Design choices", "Product Mgmt"),
  ("TBC-47", "Fault recovery split", "Recoverable (E3 → B4, max 3 per session) vs non-recoverable (SHUTDOWN) as in the Protection sheet; the V900 state-machine drawing marks the split 'proposed – confirm' and puts DC OV / OC, EV errors and current collapse in E3 non-recoverable", "Availability vs safety; HARA H-04, H-06, H-14", "Safety Eng"),
+ ("TBC-49", "Draft V2 shutdown timing inconsistencies", "Table 1 (start ≤ 1 s) vs Table DD.4 (Iro/20 s); 6.4.10.4 (30 ms) vs DD.4 emergency (0.03 + Iro/200 s); DD.4 error formula 5 + Iro/100 s looks misprinted. V900 designs to the stricter value", "Certification test interpretation", "Compliance"),
+ ("TBC-50", "Timing-budget assumptions", "CAN event handling 5 ms, protection task 1 ms, module hardware disable 2 ms, relay opening 15 ms, watchdog 50 ms, connector-side 0.1 µF / 1 MΩ, aux hold-up 60 ms (Timing_Budget inputs)", "Emergency margins (reverse current: 4.9 ms)", "HW Lead + FW Lead"),
  ("TBC-48", "End-of-charge criterion", "battery_soc = 100 % with scooter stop, or < 1 A at 60 V for 1 min (the V900 charging flow; 60 V is above the 58.4 V CV voltage of a 16-cell LFP pack)", "Session may never end or end early", "Systems Eng + scooter OEM"),
 ]
-NEEDBY = {"TBC-30": "SRR", "TBC-31": "SRR", "TBC-33": "SRR", "TBC-35": "PDR", "TBC-47": "SRR", "TBC-48": "SRR", "TBC-25": "SRR", "TBC-32": "PDR"}
+NEEDBY = {"TBC-49": "SRR", "TBC-50": "PDR", "TBC-30": "SRR", "TBC-31": "SRR", "TBC-33": "SRR", "TBC-35": "PDR", "TBC-47": "SRR", "TBC-48": "SRR", "TBC-25": "SRR", "TBC-32": "PDR"}
 
 # ------------------------------------------------------------------ needs, interfaces, safety, standards, glossary
 NEEDS_MOD = {"SN-02": "Deliver up to 750 W, enough to charge the bundled 2.56 kWh pack from 20 % to 100 % overnight (≤ 3.5 h).",
@@ -497,6 +507,11 @@ SSR_NEW = [
  dict(id="CTL-007", parent="SYS-INT-001, SYS-INT-003", stmt="The link to the power module shall carry a CRC and a sequence counter on every command and report.", param="", mn=None, nom=None, mx=None, unit="", cond="", rat="", method="I, T", status="TBC"),
  dict(id="DCDC-007", parent="SYS-INT-002", stmt="The power module shall report output voltage, output current, temperatures and status at the specified period.", param="Report period", mn=None, nom=None, mx=5, unit="ms", cond="", rat="", method="T", status="TBC"),
  dict(id="DCDC-008", parent="SYS-PRT-007", stmt="The D1 test source shall limit the test current to the specified value.", param="Test current", mn=None, nom=None, mx=20, unit="mA", cond="3–15 V across 1000 Ω gives 3–15 mA", rat="", method="T", status="TBC"),
+ dict(id="FW-009", parent="SYS-FLT-012", stmt="Firmware shall run the protection checks of the Protection sheet in a task at the specified period, independent of the 50 ms monitoring loop.", param="Task period", mn=None, nom=None, mx=1, unit="ms", cond="", rat="", method="T, I", status="TBC"),
+ dict(id="FW-010", parent="SYS-CHG-014, SYS-STM-026", stmt="Firmware shall process received 500H and 503H frames on reception (interrupt or event), not in the 50 ms loop.", param="Handling time", mn=None, nom=None, mx=5, unit="ms", cond="From the end of the frame", rat="", method="T", status="TBC"),
+ dict(id="AUX-004", parent="SYS-STM-032", stmt="The auxiliary supply shall keep the controller and NVM powered for the specified hold-up time after the mains is lost at full load.", param="Hold-up", mn=60, nom=None, mx=None, unit="ms", cond="Timing_Budget TB-21 needs ≥ 41 ms", rat="", method="T", status="TBC"),
+ dict(id="CTL-008", parent="SYS-CHG-016, SYS-FLT-012", stmt="The controller and the protection comparators shall disable the power module through a hardware line that brings the output below 1 A within the specified time.", param="Disable time", mn=None, nom=None, mx=2, unit="ms", cond="Independent of the command link (II-01)", rat="", method="T", status="TBC"),
+ dict(id="CTL-009", parent="SYS-CHG-016, SYS-PRT-008", stmt="Each output relay shall open within the specified time after its coil supply is removed, breaking 20 A at 120 V DC.", param="Opening time", mn=None, nom=None, mx=15, unit="ms", cond="Incl. arc; ≥ 8,760 operations (RAM-004)", rat="", method="T", status="TBC"),
  dict(id="HMI-002", parent="SYS-HMI-001", stmt="The status ring shall show the colours, patterns and timings of the HMI sheet.", param="", mn=None, nom=None, mx=None, unit="", cond="", rat="", method="D", status="TBC"),
 ]
-SSR_TBC = {"FW-007": "TBC-41", "FW-008": "TBC-44", "CTL-007": "TBC-35", "DCDC-007": "TBC-35", "DCDC-008": "TBC-33", "HMI-002": "TBC-36"}
+SSR_TBC = {"FW-009": "TBC-50", "FW-010": "TBC-50", "AUX-004": "TBC-50", "CTL-008": "TBC-50", "CTL-009": "TBC-50", "FW-007": "TBC-41", "FW-008": "TBC-44", "CTL-007": "TBC-35", "DCDC-007": "TBC-35", "DCDC-008": "TBC-33", "HMI-002": "TBC-36"}

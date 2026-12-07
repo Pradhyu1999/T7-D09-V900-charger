@@ -74,7 +74,7 @@ MOD = {
     "SYS-CHG-004": dict(stmt="The EVSE shall not permit energy transfer before it has received valid frames from the EV, completed the compatibility assessment (6.4.7.2) and authentication (6.4.7.3), and received ev_connector_latch_status = 1 and ev_charging_enabled = 1.",
                         src=V2 + " 6.4.7, 6.4.8, EE.3"),
     "SYS-CHG-005": dict(stmt="The EVSE shall permit energy transfer only when 503H ev_connector_latch_status = 1, 500H ev_charging_enabled = 1, 500H ev_charging_stop_control = 0, the D1 short-circuit test has passed, compatibility and authentication are complete and no fault is active."),
-    "SYS-CHG-008": dict(stmt="The EVSE shall implement the states, transitions, guards and timeouts of the States and Transitions sheets: Annex EE states A, B1–B4, D1–D4, E1–E3 and the V900 states INIT, SLEEP, PAUSE, UNAV and SHUTDOWN.",
+    "SYS-CHG-008": dict(stmt="The EVSE shall implement, for every state (Annex EE states A, B1–B4, D1–D4, E1, E3 and the V900 states INIT, SLEEP, UNAV, B2A, PAUSE, SHUTDOWN), the entry conditions and action conditions of the States sheet and the transitions of the Transitions sheet.",
                         src=V2 + " Annex EE; V900 design (Dec 2026)", tc="TC-STM-01"),
     "SYS-CHG-010": dict(stmt="The EVSE shall abandon the session (charging_system_error = 1, code E305, return to B1) if the compatibility assessment is not completed within 6 s of the first 500H.",
                         src=V2 + " EE.3.2"),
@@ -194,6 +194,9 @@ S("STM-033", "SN-03", "In every state other than D2 and D3 the output relays sha
 S("STM-034", "SN-12", "Every change of a 508H, 509H or 50AH value caused by a state change shall be on the bus in the next cycle (≤ 100 ms after the state change).",
   p="TX latency", mx=100, u="ms", tc="TC-COM-03", state="All")
 
+S("STM-035", "SN-03", "In every state the EVSE shall evaluate the action conditions of the States sheet every cycle in rank order: the first true condition that leaves the state, or the first true Block (guard) condition, ends the evaluation; every true condition ranked before it that stays in the state is also executed, and Continuous conditions always run.",
+  r="Several conditions can be true in the same cycle (a stop request and a fault, permission and a timeout, a hold and a start command); a fixed order makes the reaction deterministic and testable.", tc="TC-FLT-01", state="All")
+
 # ======== SES: session behaviour (pause / resume, timeouts, retries, schedule)
 S("SES-001", "SN-18", "When, in D3, the scooter sets 500H ev_charging_stop_control = 1 or ev_charging_enabled = 0 and its CAN then stops (no 500H for 1.2 s) while the session is not complete (battery_soc < 100 %, no EV fault), the EVSE shall enter PAUSE.",
   r="Key ON makes the scooter stop charging and switch off its charging CAN (the V900 charging flow). Without PP sense the charger sees the same as an unplug; PAUSE keeps the session until the VIN check decides.", tc="TC-SES-01", state="D3, D4, PAUSE")
@@ -254,6 +257,8 @@ S("FLT-008", "SN-07", "Every fault shall be shown on the status light (fault pat
 S("FLT-009", "SN-16", "Every fault shall be logged with time, code, state, V_IN, V_OUT, I_OUT, the hottest temperature and the scooter VIN.", tc="TC-LOG-01", a="SS-FW")
 S("FLT-010", "SN-03", "The EVSE shall enter SHUTDOWN on: power-on self-test failure; 3 failed D1 tests in one session; absolute output overvoltage (> 150 V); output relay weld (service); 3 insulation trips in 24 h (service); 3 watchdog resets in 1 h (service); reverse current; a power-module fault that persists after 3 module restarts; Charger_OpReq = 0x03.",
   r="The V900 Fault state E3 (non-recoverable) list plus the Rev B lock-out causes. The split between recoverable and non-recoverable faults is a proposal still to confirm (TBC-47).", tc="TC-STM-10", state="SHUTDOWN", st="TBC", tbc="TBC-47")
+S("FLT-012", "SN-03", "Faults whose reaction limit is 100 ms or less shall be detected independently of the 50 ms monitoring loop: in a protection task at least every 1 ms, and by hardware comparators for the absolute overvoltage, the hardware current limit and the independent relay path.",
+  p="Protection task period", mx=1, u="ms", r="Timing_Budget: a fault seen only by the 50 ms loop would use up to 50 ms of the 30 ms emergency limit (TB-10…TB-15).", src="Derived (Timing_Budget)", tc="TC-FLT-01", a="SS-FW, SS-CTL", st="TBC", tbc="TBC-50", state="All")
 S("FLT-011", "SN-03", "The EVSE shall enter SHUTDOWN within 100 ms of a non-recoverable fault being detected, from any state.", p="Entry time", mx=100, u="ms", src="V900 state machine (any state → Shutdown, 100 ms)", tc="TC-STM-10", state="Any → SHUTDOWN")
 
 # ======== INT: controller ↔ power module (II-01)

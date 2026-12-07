@@ -51,6 +51,8 @@ import revc_fix as FX
 for q in reqs.SYS:
     if q["id"] in FX.STMT: q["stmt"] = FX.STMT[q["id"]]
     if not q["rat"] and q["id"] in FX.RAT: q["rat"] = FX.RAT[q["id"]]
+for q in reqs.SYS:
+    q.update(FX.FIELDS.get(q["id"], {}))
 assert not [q["id"] for q in reqs.SYS if not q["rat"]], [q["id"] for q in reqs.SYS if not q["rat"]]
 shared.CAT.update({"FLT": "Fault management", "STM": "States & transitions", "SES": "Session behaviour (pause / resume)", "INT": "Internal interface (power module)",
                    "LOG": "Logging & diagnostics", "MFG": "Manufacturing & traceability", "PRD": "Product level"})
@@ -100,7 +102,8 @@ def refs(text):
         out += [f"{pre}{m.group(2)}-{n}" for n in nums]
     return out
 TBC_EXTRA = {"SYS-SES-001": ["TBC-25", "TBC-40"], "SYS-FUN-009": ["TBC-25"], "SYS-STM-028": ["TBC-48"], "SYS-FLT-003": ["TBC-39"],
-             "SYS-FLT-007": ["TBC-39"], "SYS-STM-013": ["TBC-42"], "SYS-CNX-008": ["TBC-42"], "SYS-STM-009": ["TBC-20"], "SYS-SES-004": ["TBC-25"]}
+             "SYS-FLT-007": ["TBC-39"], "SYS-STM-013": ["TBC-42"], "SYS-CNX-008": ["TBC-42"], "SYS-STM-009": ["TBC-20"], "SYS-SES-004": ["TBC-25"],
+             "SYS-CHG-014": ["TBC-49"], "SYS-CHG-016": ["TBC-49"], "SYS-CHG-017": ["TBC-49"]}
 for q in reqs.SYS:
     q["tbc_ref"] += [x for x in TBC_EXTRA.get(q["id"], []) if x not in q["tbc_ref"]]
 want = {}

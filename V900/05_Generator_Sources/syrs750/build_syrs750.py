@@ -6,9 +6,10 @@ import sys, re
 sys.path.insert(0, "/home/claude/t7d/v900/syrs750")
 import revc_data as RC        # applies Rev C to the Rev B data modules (must come first)
 import revc_tables as TB
+from revc_states import ROWS as SC_ROWS
 import common as C
-C.DATE = "06-Dec-2026"
-ISSUE = "06-Dec-2026"
+C.DATE = "07-Dec-2026"
+ISSUE = "07-Dec-2026"
 from common import (F, F_BASE, F_BOLD, F_HDR, F_TITLE, F_SUB, F_NOTE, F_IN, F_LINK, FILL_HDR, FILL_SEC, FILL_LIGHT, FILL_YEL,
                     BORDER, WRAP, WRAPC, CENTER, NAVY, MID, LIGHT, YEL, RED, GRN, AMB, DXF, est_h, widths, hdr, title, setup, table, sec, cover)
 from reqs import SYS, SSR, NEEDS, SUBSYS
@@ -140,8 +141,11 @@ r = table(wi, r, ["Level / ID", "Meaning", "Where"], [
     ("H-nn / SF-nn", "Hazard (HARA) and safety function that a requirement implements.", "Safety"),
     ("IF-nn", "External interface that a requirement constrains.", "Context"),
     ("TBC-nn", "Value or decision still to be confirmed; each TBC requirement points to its closure item.", "TBC"),
-    ("State names", "INIT, A, SLEEP, UNAV, B1, B2, B2A, B3, B4, D1, D2, D3, PAUSE, D4, E1, E3, SHUTDOWN: one row each with entry, actions, CAN values, exits and time limits.", "States"),
+    ("State names", "INIT, A, SLEEP, UNAV, B1, B2, B2A, B3, B4, D1, D2, D3, PAUSE, D4, E1, E3, SHUTDOWN.", "States, State_Overview"),
+    ("EC-<state>-nn / AC-<state>-nn", "Entry condition / action condition of a state: condition, action, timing, next state, requirement, test case.", "States"),
     ("T-nn", "State transition with trigger, guard, action and maximum latency.", "Transitions"),
+    ("SC-nn", "State-machine check (structure of the States and Transitions sheets).", "State_Checks"),
+    ("TB-nn / TI-nn", "Timing chain of a safety reaction / timing input (assumption).", "Timing_Budget"),
     ("P-nn / F-nn", "Protection row; F-nn is the fault number in the V900 charging-flow fault list.", "Protection"),
     ("PAR-nnn", "Parameter: every timer, threshold and limit with its source and requirement.", "Parameters"),
     ("Exxx / Wxxx / Ixxx", "Error, warning and information code shown in the app and on the status light.", "Error_Codes"),
@@ -624,7 +628,7 @@ widths(wh, WH); title(wh, "13. Revision history and change log", DOC, REV)
 r = table(wh, 5, ["Rev", "Date", "Description", "Affected documents", "Author"], [
     ("A", "02-Dec-2026", "First issue of the V900 SyRS: generated from SE-SyRS-T7D-001 Rev A amd 1 (no control pilot; PP sense in the charger).", "-", "System Engineer"),
     ("B", "02-Dec-2026", "No PP feedback in V900 hardware: CAN-only detection; withdrawal stop by the scooter contactor (IR-01) and the current collapse. 191 system requirements, 40 subsystem requirements, 29 TBC items.", "All V900 documents", "System Engineer"),
-    ("C", "06-Dec-2026", f"750 W design baseline; charger transmits first; key-ON pause / resume; end of charge latched; state, session, fault, internal-interface, logging, manufacturing and product requirements; States, Transitions, Protection, Parameters, HMI and Error_Codes sheets. {N_SYS} system requirements, {N_SSR} subsystem requirements, {N_TBC} TBC items.", "SyRS; SOR, DVP, DFMEA to follow", "System Engineer")], WH, center=(1, 2))
+    ("C", "07-Dec-2026", f"750 W design baseline; charger transmits first; key-ON pause / resume; end of charge latched; state, session, fault, internal-interface, logging, manufacturing and product requirements; States, Transitions, Protection, Parameters, HMI and Error_Codes sheets. {N_SYS} system requirements, {N_SSR} subsystem requirements, {N_TBC} TBC items.", "SyRS; SOR, DVP, DFMEA to follow", "System Engineer")], WH, center=(1, 2))
 r += 2; sec(wh, r, "Rev C: requirement changes against Rev B (live counts from the SyRS 'Rev C change' column)", 5); r += 1
 hdr(wh, r, ["Change", "Count", "Which", "", ""])
 for k, (lab, how) in enumerate([("New", "IDs marked New in SyRS"), ("Modified", "IDs marked Modified in SyRS"), ("Unchanged", "IDs marked Unchanged in SyRS")]):
@@ -641,15 +645,19 @@ CR = [("C-01", "750 W rating: DCO-003/004, SN-02, key design values, DV acceptan
       ("C-03", "Supply thresholds from the V900 charging flow: INP-002…005; P-01…P-04 (TBC-03, TBC-17).", "SyRS, SOR", "V900 charging flow"),
       ("C-04", "Draft IS 17017-31 V2 alignment: Table BB.1 / BB.2, BB.7, 6.4.9, 6.4.10, EE, FF clause references; COM-006 timeout frame set; PRT-005 emergency; PRT-007 test per DD.3.4 (TBC-33); CHG-013 incompatibility flag; CNX-008 status values; ISO-005 2 × (U_n + 1200 V).", "SyRS, SOR, DVP", "Draft V2"),
       ("C-05", "LECCS repo DBC message and signal names in every requirement and table.", "SyRS", "Customer request"),
-      ("C-06", "State requirements STM-001…034 with the States and Transitions sheets (INIT, SLEEP, UNAV, B2A, PAUSE, E3, SHUTDOWN added).", "SyRS, FW design", "V900 state machine"),
+      ("C-06", "State requirements STM-001…034; States sheet with the entry conditions and action conditions of every state; State_Overview and Transitions sheets (INIT, SLEEP, UNAV, B2A, PAUSE, E3, SHUTDOWN added).", "SyRS, FW design", "V900 state machine"),
       ("C-07", "Session behaviour SES-001…013 and FUN-008/009: key-ON pause and resume with VIN check, B4 permission timeout, schedule, top-up.", "SyRS", "V900 charging flow"),
       ("C-08", "Fault management FLT-001…011; Protection table Rev C (P-01…P-50) with LECCS flags, recovery class and flow F-numbers; Error_Codes sheet.", "SyRS, SOR, DFMEA", "V900 charging flow"),
       ("C-09", "CAN details COM-011…018; power-module interface INT-001…006 (Charger_OpReq / Charger_CtrlMode).", "SyRS, ICD", "V900 design"),
       ("C-10", "Logging LOG-001…005, manufacturing MFG-001…005, product PRD-001…008; needs SN-18, SN-19; Parameters and HMI sheets.", "SyRS", "Completeness"),
       ("C-11", "SSR: DCDC-001 750 W; CTL-001 re-parented to COM-002; FW-001/002 point to the new sheets; FW-005…008, CTL-007, DCDC-007/008, HMI-002 new.", "SyRS, SOR", "Rev C requirements"),
       ("C-12", "Verification: 18 new test cases, 12 new DV tests (to be added to the DVP Rev C), DV acceptance texts updated; hazards H-15, H-16; safety functions SF-08, SF-09.", "SyRS, DVP, SOR", "Rev C requirements"),
-      ("C-13", "TBC-01/03/17/20/25 updated; TBC-30…48 new.", "SyRS", "Open decisions"),
-      ("C-14", "Classification changed to Public (public repository).", "All", "Repository policy")]
+      ("C-13", "TBC-01/03/17/20/25 updated; TBC-30…50 new.", "SyRS", "Open decisions"),
+      ("C-14", "Classification changed to Public (public repository).", "All", "Repository policy"),
+      ("C-15", "Priority class and rank for every action condition; evaluation rule STM-035. Classifying exposed and fixed: hot-charger wait vs handshake timeout (B1), supply fault vs resume window (PAUSE), schedule hold vs start button (B4), key-ON race at the end of D4, E1 never returning to idle.", "SyRS, FW design", "Review Dec 2026"),
+      ("C-16", "State_Checks sheet (transition matrix and per-state formulas, 14 script checks in check_states.py) and a JSON state table for tooling; fixed D1 → A entry mismatch and transition T-38.", "SyRS, FW, CANoe", "Review Dec 2026"),
+      ("C-17", "Timing_Budget sheet: 22 reaction chains against Draft V2. Corrected: normal shutdown start 1 s → 30 ms (CHG-014, STM-026, SES-007; Table DD.4 Iro/20 s), fault flag and state-change latency 100 → 120 ms (COM-009, FLT-003, STM-034). New FLT-012, STM-035, SSR FW-009, FW-010, AUX-004, CTL-008, CTL-009; TBC-49, TBC-50.", "SyRS, FW, HW", "Review Dec 2026"),
+      ("C-18", "Findings from building the reference simulator: failed attempts counted once (EC-B1-01); recoveries counted on E3 → B4 (EC-E3-01, EC-B4-02); EC-A-03 also entered from B2A and PAUSE; D2 limit when the scooter never closes its contactor (AC-D2-03); scooter stops ramp at 200 A/s (STM-026); weld pre-check in D1 (AC-D1-09, PRT-010, P-23); IR-01: VIN after every CAN start. New column 'Enters via' and checks SC-15, SC-16; D4 decides E1 vs PAUSE on a 500H within the last 200 ms (AC-D4-05, key-ON race); available_dc_output_current restored on entry to D2 (EC-D2-01); weld pre-check compares with the test voltage after 250 ms (AC-D1-09). 17 executable scenarios in the reference simulator.", "SyRS, FW, scooter OEM", "Reference simulator Dec 2026")]
 table(wh, r, ["CR", "Change", "", "Affected documents", "Reason"], [(a, b, None, c, d) for a, b, c, d in CR], WH, center=(1,))
 for k in range(len(CR) + 1): wh.merge_cells(start_row=r + k, start_column=2, end_row=r + k, end_column=3)
 for k, x in enumerate(CR): wh.row_dimensions[r + 1 + k].height = est_h([(x[1], 80), (x[2], 30)])
@@ -677,7 +685,9 @@ KF = [("System requirements", f"=COUNTA({SR('id')})", None), ("  of which 'shall
       ("Test cases", f"=COUNTA(TCS!$A${R0}:$A${LTC})", None), ("DV tests (DVP)", f"=COUNTA(DV_Tests!$A${R0}:$A${LT})", None),
       ("Requirement-to-test links", f"=SUM(DV_Tests!$M${R0}:$M${LT})", None), ("TBC items open", f'=COUNTIF(TBC!$H${R0}:$H${LTBC},"Open")', None),
       ("New in Rev C", f'=COUNTIF({SR("chg")},"New")', None), ("Modified in Rev C", f'=COUNTIF({SR("chg")},"Modified")', None),
-      ("States / transitions", f'=COUNTA(States!$A${R0}:$A${R0 + len(TB.STATES) - 1})&" / "&COUNTA(Transitions!$A${R0}:$A${R0 + len(TB.TRANS) - 1})', None),
+      ("States / transitions", f'=COUNTA(State_Overview!$A${R0}:$A${R0 + len(TB.STATES) - 1})&" / "&COUNTA(Transitions!$A${R0}:$A${R0 + len(TB.TRANS) - 1})', None),
+      ("Entry / action conditions", f'=COUNTIF(States!$C${R0}:$C${R0 + len(SC_ROWS) + len(TB.STATES) - 1},"Entry condition")&" / "&COUNTIF(States!$C${R0}:$C${R0 + len(SC_ROWS) + len(TB.STATES) - 1},"Action condition")', None),
+      ("Timing chains OK / tight", '=COUNTIF(Timing_Budget!$P:$P,"OK")&" / "&COUNTIF(Timing_Budget!$P:$P,"OK (tight)")', None),
       ("Protection rows / parameters", f'=COUNTA(Protection!$A${R0}:$A${R0 + len(TB.PROT) - 1})&" / "&COUNTA(Parameters!$A${R0}:$A${R0 + len(TB.P) - 1})', None)]
 KR = {}
 for i, (k, f, fmt) in enumerate(KF):
@@ -744,6 +754,9 @@ QG = [("Requirements without a DV test", f'=COUNTIF({SR("qt")},"NO TEST")', 0),
       ("DV tests whose requirement list does not match SyRS", f'=COUNTIF(DV_Tests!$O${R0}:$O${LT},"MISMATCH")', 0),
       ("Test cases not found (VCRM)", f'=COUNTIF(VCRM!$I${R0}:$I${LS},"NOT FOUND")', 0),
       ("TBC items not cited by any requirement", f'=COUNTIF(TBC!$K${R0}:$K${LTBC},"NO LINK")', 0),
+      ("State conditions citing an unknown requirement or test case", f'=COUNTIF(States!$N${R0}:$N${R0 + len(SC_ROWS) + len(TB.STATES) - 1},"<>OK")-COUNTBLANK(States!$N${R0}:$N${R0 + len(SC_ROWS) + len(TB.STATES) - 1})', 0),
+      ("State-machine check failures (State_Checks)", '=State_Checks!$E$6', 0),
+      ("Timing chains over their limit (Timing_Budget)", '=COUNTIF(Timing_Budget!$P:$P,"OVER")', 0),
       ("Transitions citing an unknown requirement", f'=COUNTIF(Transitions!$H${R0}:$H${R0 + len(TB.TRANS) - 1},"MISSING")', 0),
       ("Protection codes without a user text", f'=COUNTIF(Protection!$T${R0}:$T${R0 + len(TB.PROT) - 1},"NO TEXT")', 0),
       ("Parameters citing an unknown TBC item", f'=COUNTIF(Parameters!$K${R0}:$K${R0 + len(TB.P) - 1},"NOT FOUND")', 0),
@@ -787,12 +800,15 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
        ("Context", "2. External and internal interfaces, subsystems, operating states, assumptions and constraints, key design values (750 W)"),
        ("Needs", "2.7 Stakeholder needs with live coverage counts"),
        ("SyRS", f"3. The {N_SYS} system requirements, 37 attributes each, with formula quality checks"),
-       ("States", f"3.A One row per state ({len(TB.STATES)} states): entry, actions, output, 508H / 509H / 510H / 50AH values, exits, time limits, faults"),
-       ("Transitions", f"3.B {len(TB.TRANS)} transitions with trigger, guard, action and latency"),
-       ("Protection", f"3.C {len(TB.PROT)} protection rows: threshold, persistence, reaction, recovery, LECCS flags, code"),
-       ("Error_Codes", "3.D Error / warning / information codes with app texts and user actions"),
-       ("Parameters", f"3.E Register of {len(TB.P)} timers, thresholds and limits"),
-       ("HMI", "3.F Status light, button and app status"),
+       ("States", f"3.A State requirements for the {len(TB.STATES)} states: {sum(1 for x in SC_ROWS if x[2] == 'Entry condition')} entry conditions and {sum(1 for x in SC_ROWS if x[2] == 'Action condition')} action conditions (priority class and rank, condition, action, timing, next state, requirement, test case)"),
+       ("State_Overview", "3.B One row per state with output, 508H / 509H / 510H / 50AH values, status light and OCPP status"),
+       ("Transitions", f"3.C {len(TB.TRANS)} transitions with trigger, guard, action and latency"),
+       ("State_Checks", "3.H Transition matrix, per-state checks and 14 build-script checks of the state machine"),
+       ("Timing_Budget", "3.I Timing chain of every safety reaction (detection to output) against the Draft V2 limits, with formula inputs"),
+       ("Protection", f"3.D {len(TB.PROT)} protection rows: threshold, persistence, reaction, recovery, LECCS flags, code"),
+       ("Error_Codes", "3.E Error / warning / information codes with app texts and user actions"),
+       ("Parameters", f"3.F Register of {len(TB.P)} timers, thresholds and limits"),
+       ("HMI", "3.G Status light, button and app status"),
        ("SSR", f"4. {N_SSR} subsystem requirements with parent and subsystem checks"),
        ("VCRM", "5. Verification cross-reference matrix with method / phase flags and result tracking"),
        ("Allocation", "6. Requirement-to-subsystem allocation matrix with totals"),
@@ -829,13 +845,13 @@ def _first(text):
 SYSID = f"SyRS!$A${R0}:$A${LS}"
 
 # ---------------------------------------------------------------- States
-wst = wb.create_sheet("States")
+wst = wb.create_sheet("State_Overview")
 STC = [("st", "State", 9), ("name", "Name", 16), ("alias", "Name in V900 drawing / CAN matrix", 17), ("entry", "Entry condition", 26), ("act", "EVSE actions", 42),
        ("out", "Output / power module", 22), ("s508", "508H se_param_1 values", 40), ("s509", "509H, 510H, 50AH values", 34), ("evfr", "Scooter frames", 18),
        ("hmi", "Status light (HMI sheet)", 13), ("exit", "Exit → next state", 34), ("tmo", "Time limit → action", 28), ("flt", "Faults", 28), ("ocpp", "OCPP status", 12),
        ("req", "Requirements", 16)]
-widths(wst, [c[2] for c in STC]); title(wst, "3.A State requirements: one row per state (Draft V2 Annex EE states and V900 states)", DOC, REV)
-note(wst, 4, "Each cell is part of the requirement SYS-CHG-008 (and the STM / SES requirements listed): the EVSE shall enter, act, transmit and leave each state exactly as stated. Signal names: LECCS repo DBC.")
+widths(wst, [c[2] for c in STC]); title(wst, "3.B State overview: one row per state with the CAN values (detail in the States sheet)", DOC, REV)
+note(wst, 4, "Summary of each state and the 508H / 509H / 510H / 50AH values it transmits. The binding entry and action conditions are in the States sheet (SYS-CHG-008). Signal names: LECCS repo DBC.")
 hdr(wst, 5, [c[1] for c in STC], h=30)
 for i, s in enumerate(TB.STATES):
     r = R0 + i
@@ -849,10 +865,167 @@ note(wst, LSTA + 2, "Annex EE E2 (charging permission reset) is not used: aborts
 note(wst, LSTA + 3, "Charger_OpReq / Charger_CtrlMode are the V900 internal commands to the power module (IDs TBC-35). Values in 508H / 50AH not listed for a state are as in state A.")
 setup(wst, DOC, REV, a3=True, rows="5:5")
 
+
+# ---------------------------------------------------------------- States: entry conditions and action conditions (binding, SYS-CHG-008, SYS-STM-035)
+import revc_states as SC, check_states as CS, revc_timing as TT
+wsc = wb.create_sheet("States")
+WSC = [13, 8, 10, 13, 6, 12, 36, 46, 16, 11, 13, 15, 9, 9, 4]
+widths(wsc, WSC); title(wsc, "3.A State requirements: entry conditions and action conditions for every state, with priority", DOC, REV)
+note(wsc, 4, "EC = entry condition: from which state and when the state is entered, and what the EVSE does on entry. AC = action condition: while in the state, when the condition is true the EVSE shall act within the timing, then stay or go to the next state. "
+             "Priority (SYS-STM-035): every cycle the ranked conditions are evaluated in rank order; the first true condition that leaves the state, or the first true Block (guard), ends the evaluation; true conditions ranked before it that stay are also executed; Continuous conditions always run.")
+hdr(wsc, 5, SC.HDR + ["From list"], h=30)
+BAND = PatternFill("solid", start_color="D9E1F2")
+LSC = R0 + len(SC.ROWS) + len(TB.STATES) - 1
+r = R0
+SINFO = {s["st"]: s for s in TB.STATES}
+order_st = [s["st"] for s in TB.STATES]
+assert {x[1] for x in SC.ROWS} == set(order_st), {x[1] for x in SC.ROWS} ^ set(order_st)
+for st in order_st:
+    s = SINFO[st]
+    band = f"{s['name']}  |  V900 drawing / CAN matrix: {s['alias']}  |  Output: {s['out']}  |  Status light: {s['hmi']}  |  OCPP: {s['ocpp']}"
+    for j_, v in enumerate([st, st, "State", band], 1):
+        cell(wsc, r, j_, v, font=F_BOLD, al=WRAP if j_ == 4 else WRAPC, fill=BAND)
+    for j_ in range(5, 15): cell(wsc, r, j_, None, fill=BAND)
+    wsc.merge_cells(start_row=r, start_column=4, end_row=r, end_column=14)
+    wsc.row_dimensions[r].height = est_h([(band, sum(WSC[3:14]) * 0.95)])
+    r += 1
+    for x in [x for x in SC.ROWS if x[1] == st]:
+        _check_refs(x[8], x[0])
+        assert x[9] in TC_NAME, (x[0], x[9])
+        rk = SC.RANK.get(x[0], "—")
+        chk = (f'=IF(COUNTIF({SYSID},"{_first(x[8])}")=0,"NO REQ",IF(COUNTIF(TCS!$A${R0}:$A${LTC},M{r})=0,"NO TC",'
+               f'IF(AND(E{r}<>"—",COUNTIFS($B${R0}:$B${LSC},B{r},$E${R0}:$E${LSC},E{r})>1),"DUP RANK","OK")))')
+        vals = [x[0], x[1], x[2], SC.CLS[x[0]], rk, x[3], x[4], x[5], x[6], x[7], SC.VIA.get(x[0], "—" if x[7] in ("Stay", "—") else ""), x[8], x[9], chk,
+                f'=IF(C{r}="Entry condition",","&SUBSTITUTE(F{r}," ","")&",","")']
+        for j_, v in enumerate(vals, 1):
+            cell(wsc, r, j_, v, font=F_BOLD if j_ == 1 else F_BASE, al=WRAPC if j_ in (1, 2, 3, 4, 5, 6, 9, 10, 11, 13, 14) else WRAP)
+        wsc.row_dimensions[r].height = est_h(zip(vals[:14], WSC))
+        r += 1
+assert r - 1 == LSC
+wsc.column_dimensions["O"].hidden = True
+wsc.conditional_formatting.add(f"C{R0}:C{LSC}", FormulaRule(formula=[f'C{R0}="Entry condition"'], fill=DXF(GRN)))
+wsc.conditional_formatting.add(f"C{R0}:C{LSC}", FormulaRule(formula=[f'C{R0}="Action condition"'], fill=DXF(YEL)))
+for k_, col in (("Non-recoverable fault", RED), ("Emergency fault", RED), ("Error fault", AMB)):
+    wsc.conditional_formatting.add(f"D{R0}:D{LSC}", FormulaRule(formula=[f'D{R0}="{k_}"'], fill=DXF(col)))
+OKRED(wsc, f"N{R0}:N{LSC}", f"N{R0}")
+wsc.freeze_panes = "C6"; wsc.auto_filter.ref = f"A5:N{LSC}"
+r = LSC + 2
+sec(wsc, r, "Priority classes (rank order inside each state follows this order)", 14); r += 1
+table(wsc, r, ["#", "Class", "Meaning", "", "", "", "", "", "", "", "", "", "", ""],
+      [(k_ + 1, c_, SC.CLASS_TXT[c_]) + (None,) * 11 for k_, c_ in enumerate(SC.CLASSES)], WSC, center=(1,))
+for k_ in range(len(SC.CLASSES) + 1): wsc.merge_cells(start_row=r + k_, start_column=3, end_row=r + k_, end_column=14)
+setup(wsc, DOC, REV, a3=True, rows="5:5")
+N_EC = sum(1 for x in SC.ROWS if x[2] == "Entry condition"); N_AC = len(SC.ROWS) - N_EC
+
+# ---------------------------------------------------------------- State_Checks
+wck = wb.create_sheet("State_Checks")
+NS = len(order_st)
+WCK = [12] + [7.2] * NS + [10]
+widths(wck, WCK); title(wck, "3.H State-machine checks: transition matrix, per-state checks and build-script checks", DOC, REV)
+note(wck, 4, "Parts A and B are formulas on the States sheet and update when it changes. Part C is the result of check_states.py at build time (graph checks that formulas cannot do).")
+sec(wck, 5, "Result", NS + 2)
+cell(wck, 6, 1, "Total failures", font=F_BOLD)
+wck.merge_cells(start_row=6, start_column=1, end_row=6, end_column=4)
+r = 8
+sec(wck, r, "A. Transition matrix: number of exits from the row state to the column state. NO ENTRY = exit with no matching entry condition; NO EXIT = entry condition with no matching exit; 'any' = entered from any state", NS + 2); r += 1
+hdr(wck, r, ["From → to"] + order_st + ["Exits"], h=24)
+M0 = r + 1
+SB, SCK, SJ, SN = (f"States!$B${R0}:$B${LSC}", f"States!$C${R0}:$C${LSC}", f"States!$J${R0}:$J${LSC}", f"States!$O${R0}:$O${LSC}")
+for a_, fr in enumerate(order_st):
+    rr = M0 + a_
+    cell(wck, rr, 1, fr, font=F_BOLD, al=WRAPC)
+    for b_, to in enumerate(order_st):
+        cc = CL(b_ + 2)
+        n_ = f'COUNTIFS({SB},"{fr}",{SCK},"Action condition",{SJ},"{to}")'
+        m_ = f'COUNTIFS({SB},"{to}",{SCK},"Entry condition",{SN},"*,{fr},*")'
+        y_ = f'COUNTIFS({SB},"{to}",{SCK},"Entry condition",{SN},",Anystate,")'
+        f_ = f'=IF(AND({n_}=0,{m_}=0),IF({y_}>0,"any",""),IF({n_}=0,"NO EXIT",IF(OR({m_}>0,{y_}>0),{n_},"NO ENTRY")))'
+        cell(wck, rr, b_ + 2, f_, al=WRAPC, fill=FILL_LIGHT if fr == to else None)
+    cell(wck, rr, NS + 2, f'=COUNTIFS({SB},"{fr}",{SCK},"Action condition")-COUNTIFS({SB},"{fr}",{SCK},"Action condition",{SJ},"Stay")', font=F_BOLD, al=WRAPC)
+M1 = M0 + NS - 1
+MR = f"B{M0}:{CL(NS + 1)}{M1}"
+wck.conditional_formatting.add(MR, FormulaRule(formula=[f'OR(B{M0}="NO ENTRY",B{M0}="NO EXIT")'], fill=DXF(RED)))
+wck.conditional_formatting.add(MR, FormulaRule(formula=[f'ISNUMBER(B{M0})'], fill=DXF(GRN)))
+r = M1 + 2
+sec(wck, r, "B. Per-state checks (formulas)", NS + 2); r += 1
+PSH = ["State", "Entry conditions", "Action conditions", "Exits", "Ranked", "Must handle scooter loss", "Scooter-loss rows", "Result"]
+hdr(wck, r, PSH, h=44)
+for k_ in range(len(PSH)): pass
+P0 = r + 1
+for a_, st in enumerate(order_st):
+    rr = P0 + a_
+    must = "Y" if st in CS.REQ_LOSS else "N"
+    vals = [st, f'=COUNTIFS({SB},A{rr},{SCK},"Entry condition")', f'=COUNTIFS({SB},A{rr},{SCK},"Action condition")',
+            f'=C{rr}-COUNTIFS({SB},A{rr},{SCK},"Action condition",{SJ},"Stay")', f'=COUNTIFS({SB},A{rr},States!$E${R0}:$E${LSC},">0")', must,
+            f'=COUNTIFS({SB},A{rr},{SCK},"Action condition",States!$G${R0}:$G${LSC},"*no 500H received for 1.2 s*")+COUNTIFS({SB},A{rr},{SCK},"Action condition",States!$G${R0}:$G${LSC},"*missing for 1000 ms*")',
+            f'=IF(AND(B{rr}>0,D{rr}>0,OR(F{rr}="N",G{rr}>0)),"OK","CHECK")']
+    for j_, v in enumerate(vals, 1): cell(wck, rr, j_, v, font=F_BOLD if j_ == 1 else F_BASE, al=WRAPC)
+P1 = P0 + NS - 1
+OKRED(wck, f"H{P0}:H{P1}", f"H{P0}")
+r = P1 + 2
+sec(wck, r, "C. Build-script checks (check_states.py; graph checks)", NS + 2); r += 1
+hdr(wck, r, ["ID", "Check", "", "", "", "", "", "", "Result", "Details"] + [""] * (NS - 8), h=24)
+for k_ in range(r, r + 1): wck.merge_cells(start_row=k_, start_column=2, end_row=k_, end_column=8); wck.merge_cells(start_row=k_, start_column=10, end_row=k_, end_column=NS + 2)
+S0 = r + 1
+CS_RES = CS.run()
+for a_, x in enumerate(CS_RES):
+    rr = S0 + a_
+    cell(wck, rr, 1, x[0], font=F_BOLD, al=WRAPC); cell(wck, rr, 2, x[1]); cell(wck, rr, 9, x[2], font=F_BOLD, al=WRAPC); cell(wck, rr, 10, x[3])
+    for c_ in list(range(3, 9)) + list(range(11, NS + 3)): cell(wck, rr, c_, None)
+    wck.merge_cells(start_row=rr, start_column=2, end_row=rr, end_column=8); wck.merge_cells(start_row=rr, start_column=10, end_row=rr, end_column=NS + 2)
+    wck.row_dimensions[rr].height = est_h([(x[1], 50), (x[3], 70)])
+S1 = S0 + len(CS_RES) - 1
+wck.conditional_formatting.add(f"I{S0}:I{S1}", FormulaRule(formula=[f'I{S0}="PASS"'], fill=DXF(GRN)))
+wck.conditional_formatting.add(f"I{S0}:I{S1}", FormulaRule(formula=[f'I{S0}="FAIL"'], fill=DXF(RED)))
+cell(wck, 6, 5, f'=COUNTIF({MR},"NO ENTRY")+COUNTIF({MR},"NO EXIT")+COUNTIF(H{P0}:H{P1},"CHECK")+COUNTIF(I{S0}:I{S1},"FAIL")', font=F_BOLD, al=WRAPC)
+wck.conditional_formatting.add("E6", FormulaRule(formula=['E6=0'], fill=DXF(GRN)))
+wck.conditional_formatting.add("E6", FormulaRule(formula=['E6>0'], fill=DXF(RED)))
+wck.freeze_panes = "B6"
+CS.export("/home/claude/t7d/v900/syrs750/out/V900_State_Table_SE-SyRS-V900-001_RevC.json")
+setup(wck, DOC, REV, a3=True)
+
+# ---------------------------------------------------------------- Timing_Budget
+wtb = wb.create_sheet("Timing_Budget")
+WTB = [7, 28, 15, 14, 9, 9, 8, 9, 9, 10, 8, 9, 8, 22, 8, 9, 14, 34]
+widths(wtb, WTB); title(wtb, "3.I Timing budget of the safety reactions against Draft IS 17017-31 V2 (formulas)", DOC, REV)
+note(wtb, 4, "Each chain adds the time of every element from the start event to the end point (ms). Inputs (blue on yellow) are design assumptions; change one and every chain re-checks. 'OK (tight)' = margin below 20 % of the limit.")
+r = 5; sec(wtb, r, "A. Inputs", 18); r += 1
+hdr(wtb, r, ["ID", "Input", "Value", "Unit", "Basis", "", "", "", "", "Status"], h=22)
+wtb.merge_cells(start_row=r, start_column=5, end_row=r, end_column=9)
+TI = {}
+for x in TT.INPUTS:
+    r += 1; TI[x[0]] = f"$C${r}"
+    cell(wtb, r, 1, x[0], font=F_BOLD, al=WRAPC); cell(wtb, r, 2, x[1]); cell(wtb, r, 3, x[2], font=F_IN, al=WRAPC, fill=FILL_YEL)
+    cell(wtb, r, 4, x[3], al=WRAPC); cell(wtb, r, 5, x[4]); cell(wtb, r, 10, x[5], al=WRAPC)
+    for c_ in (6, 7, 8, 9): cell(wtb, r, c_, None)
+    wtb.merge_cells(start_row=r, start_column=5, end_row=r, end_column=9)
+    wtb.row_dimensions[r].height = est_h([(x[1], 28), (x[4], 40)])
+def _f(e): return re.sub(r"\{(TI-\d+)\}", lambda m: TI[m.group(1)], e)
+r += 2; sec(wtb, r, "B. Reaction chains (ms)", 18); r += 1
+hdr(wtb, r, ["ID", "Reaction", "Timing starts at", "Ends at"] + TT.COLS + ["Total", "Limit", "Limit source", "Margin", "Result", "Requirements", "Note"], h=40)
+B0 = r + 1
+for x in TT.ROWS:
+    r += 1
+    _check_refs(x[7], x[0])
+    els = ["=" + _f(e) for e in x[4]]
+    vals = [x[0], x[1], x[2], x[3]] + els + [f"=SUM(E{r}:K{r})", "=" + _f(x[5]), x[6], f"=M{r}-L{r}", f'=IF(O{r}<0,"OVER",IF(O{r}<0.2*M{r},"OK (tight)","OK"))', x[7], x[8]]
+    for j_, v in enumerate(vals, 1):
+        c = cell(wtb, r, j_, v, font=F_BOLD if j_ in (1, 12, 16) else F_BASE, al=WRAPC if 5 <= j_ <= 13 or j_ in (1, 15, 16) else WRAP)
+        if 5 <= j_ <= 13 or j_ == 15: wtb.cell(row=r, column=j_).number_format = "0.0"
+    wtb.row_dimensions[r].height = est_h([(x[1], 28), (x[2], 15), (x[3], 14), (x[6], 22), (x[8], 34)])
+B1 = r
+wtb.conditional_formatting.add(f"P{B0}:P{B1}", FormulaRule(formula=[f'P{B0}="OK"'], fill=DXF(GRN)))
+wtb.conditional_formatting.add(f"P{B0}:P{B1}", FormulaRule(formula=[f'P{B0}="OK (tight)"'], fill=DXF(AMB)))
+wtb.conditional_formatting.add(f"P{B0}:P{B1}", FormulaRule(formula=[f'P{B0}="OVER"'], fill=DXF(RED)))
+note(wtb, B1 + 2, "Limits use the stricter value where Draft V2 is inconsistent (TBC-49). Chains assume the element times in part A (TBC-50); confirm them from the power-module, relay and supply datasheets.")
+wtb.freeze_panes = "C6"
+setup(wtb, DOC, REV, a3=True)
+N_TB = len(TT.ROWS)
+
 # ---------------------------------------------------------------- Transitions
 wtr = wb.create_sheet("Transitions")
 WTR = [7, 12, 12, 46, 46, 13, 20, 10]
-widths(wtr, WTR); title(wtr, "3.B State transitions: trigger, guard, action and maximum latency", DOC, REV)
+widths(wtr, WTR); title(wtr, "3.C State transitions: trigger, guard, action and maximum latency", DOC, REV)
 note(wtr, 4, "Latency = from the trigger (frame received, timer expired, fault detected) to the new state's values on the bus or the output reaction. Check = the first cited requirement exists in SyRS (formula).")
 hdr(wtr, 5, ["ID", "From", "To", "Trigger / guard", "Actions on the transition", "Max latency", "Requirements", "Check"])
 for i, t_ in enumerate(TB.TRANS):
@@ -874,7 +1047,7 @@ assert all(c in TB.ERRTXT for c in codes), [c for c in codes if c not in TB.ERRT
 GRP = {"1": "1 supply", "2": "2 output", "3": "3 scooter / CAN", "4": "4 temperature", "5": "5 internal"}
 wec = wb.create_sheet("Error_Codes")
 WEC = [8, 9, 30, 30, 44, 18, 16, 20, 9, 9]
-widths(wec, WEC); title(wec, "3.D Error, warning and information codes shown to the user (app, status light, OCPP)", DOC, REV)
+widths(wec, WEC); title(wec, "3.E Error, warning and information codes shown to the user (app, status light, OCPP)", DOC, REV)
 note(wec, 4, "E = error (charging stopped), W = warning (charging continues, derated), I = information. Texts are the English app texts (Hindi per TBC-24). # rows = Protection rows using the code (formula).")
 hdr(wec, 5, ["Code", "Kind", "Fault (Protection sheet)", "App text", "User action", "Status light", "Recovery", "OCPP error code", "# rows", "Check"])
 codes.sort(key=lambda c: (c[1], c))
@@ -894,7 +1067,7 @@ setup(wec, DOC, REV, land=True, rows="5:5")
 # ---------------------------------------------------------------- Protection
 wpr = wb.create_sheet("Protection")
 WPR = [6, 6, 20, 24, 18, 22, 14, 9, 14, 13, 13, 26, 15, 16, 30, 23, 18, 7, 20, 8]
-widths(wpr, WPR); title(wpr, "3.C Protection and fault table: thresholds, timing, reaction, recovery and CAN flags (part of SYS-FLT-002)", DOC, REV)
+widths(wpr, WPR); title(wpr, "3.D Protection and fault table: thresholds, timing, reaction, recovery and CAN flags (part of SYS-FLT-002)", DOC, REV)
 note(wpr, 4, "Flow F# = fault number in the V900 charging-flow fault list. Reaction classes per Draft V2 6.4.10 (Tables 1 and 2). Recovery: Auto, E3 (back to B4, max 3 per session) or SHUTDOWN (restart / service) - split TBC-47. Check = code has a user text.")
 hdr(wpr, 5, TB.PROT_HDR + ["Check"], h=30)
 LPR = R0 + len(TB.PROT) - 1
@@ -915,7 +1088,7 @@ setup(wpr, DOC, REV, a3=True, rows="5:5")
 # ---------------------------------------------------------------- Parameters
 wpa = wb.create_sheet("Parameters")
 WPA = [9, 12, 46, 22, 9, 11, 26, 13, 24, 9, 10]
-widths(wpa, WPA); title(wpa, "3.E Parameter register: every timer, threshold and limit in one place", DOC, REV)
+widths(wpa, WPA); title(wpa, "3.F Parameter register: every timer, threshold and limit in one place", DOC, REV)
 note(wpa, 4, "Values are those of the cited requirements and tables; a change here needs a change request against them. TBC status is looked up from the TBC sheet (formula).")
 hdr(wpa, 5, ["ID", "Group", "Parameter", "Value", "Unit", "Tolerance", "Source", "Set by", "Requirement / table", "TBC", "TBC status"])
 LPA = R0 + len(TB.P) - 1
@@ -934,7 +1107,7 @@ setup(wpa, DOC, REV, land=True, rows="5:5")
 # ---------------------------------------------------------------- HMI
 whm = wb.create_sheet("HMI")
 WHM = [20, 12, 38, 16, 26, 36]
-widths(whm, WHM); title(whm, "3.F Status light, button and app status (part of SYS-HMI-001, scheme TBC-36)", DOC, REV)
+widths(whm, WHM); title(whm, "3.G Status light, button and app status (part of SYS-HMI-001, scheme TBC-36)", DOC, REV)
 r = 5; sec(whm, r, "Status ring indications", 6); r += 1
 r = table(whm, r, ["Indication", "Colour", "Pattern", "Timing", "States", "App status text"], TB.HMI, WHM, bold_first=True) + 2
 sec(whm, r, "Button", 6); r += 1
@@ -944,9 +1117,9 @@ note(whm, r + 2, "Fault blink groups follow the first digit of the code (Error_C
 setup(whm, DOC, REV, land=True)
 N_STA, N_TRA, N_PRO, N_PAR, N_ERR = len(TB.STATES), len(TB.TRANS), len(TB.PROT), len(TB.P), len(codes)
 
-order = ["Cover", "Summary", "Intro", "Context", "Needs", "SyRS", "States", "Transitions", "Protection", "Error_Codes", "Parameters", "HMI", "SSR", "VCRM", "Allocation", "RTM", "Safety", "DV_Tests", "TCS", "TBC", "Standards", "Glossary", "Changes"]
+order = ["Cover", "Summary", "Intro", "Context", "Needs", "SyRS", "States", "State_Overview", "Transitions", "State_Checks", "Protection", "Timing_Budget", "Error_Codes", "Parameters", "HMI", "SSR", "VCRM", "Allocation", "RTM", "Safety", "DV_Tests", "TCS", "TBC", "Standards", "Glossary", "Changes"]
 wb._sheets = [wb[n] for n in order]
-for n in order: wb[n].sheet_properties.tabColor = {"Summary": "2F5597", "SyRS": "C00000", "Cover": NAVY, "States": "C55A11", "Transitions": "C55A11", "Protection": "C55A11", "Error_Codes": "C55A11", "Parameters": "C55A11", "HMI": "C55A11"}.get(n, "8EA9DB")
+for n in order: wb[n].sheet_properties.tabColor = {"Summary": "2F5597", "SyRS": "C00000", "Cover": NAVY, "States": "C55A11", "State_Overview": "C55A11", "Transitions": "C55A11", "State_Checks": "C55A11", "Timing_Budget": "C55A11", "Protection": "C55A11", "Error_Codes": "C55A11", "Parameters": "C55A11", "HMI": "C55A11"}.get(n, "8EA9DB")
 wb.active = 1
 wb.save(OUT)
 print("saved", OUT, "SYS", N_SYS, "SSR", N_SSR, "tests", N_T, "TBC items", N_TBC, "states", N_STA, "transitions", N_TRA, "protection", N_PRO, "parameters", N_PAR, "codes", N_ERR)

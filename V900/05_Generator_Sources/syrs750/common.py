@@ -19,7 +19,7 @@ WRAP = Alignment(wrap_text=True, vertical="top"); WRAPC = Alignment(wrap_text=Tr
 CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 SUB = "750 W DC-only charger, Type 7 connector, charger transmits first (no CP, no PP sense) - Model V900"
-DATE = "06-Dec-2026"
+DATE = "07-Dec-2026"
 
 def est_h(pairs, base=12.0, line=11.5):
     n = 1

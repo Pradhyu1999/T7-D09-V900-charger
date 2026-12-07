@@ -27,6 +27,13 @@ STMT = {
  "SYS-STM-015": "In B3 the EVSE shall wait at most 5 s after ev_authentication_status = 2 for 503H ev_connector_latch_status = 1, then on timeout set charging_system_error = 1 (code E309) and return to A.",
  "SYS-STM-017": "In B4 the EVSE shall hold energy transfer while a schedule or an app hold is active (showing 'Scheduled') and start D1 within 1 s of the schedule start if permission is present.",
  "SYS-STM-018": "In D1 the EVSE shall run the short-circuit test (SYS-PRT-007) and the insulation pre-check (SYS-ISO-007) with the scooter contactor open, at most 3 attempts, keeping ev_supply_equipment_ready = 0 until both pass.",
+ "SYS-CHG-014": "The EVSE shall begin a normal shutdown within the specified delay of receiving an EV stop request or a user stop, ramping at ≥ 100 A/s.",
+ "SYS-STM-026": "In D3 the EVSE shall start a normal shutdown (D4) within 30 ms of receiving 500H ev_charging_stop_control = 1 or ev_charging_enabled = 0, ramping at 200 A/s (a key-ON stop cannot be told apart from other scooter stops).",
+ "SYS-PRT-010": "The EVSE shall detect a welded contact on either output relay pole before every short-circuit test in D1 (relays open, module at the test voltage) and, while the scooter contactor is still closed, after each opening command.",
+ "SYS-SES-007": "A stop by button or app during D3 shall cause a normal shutdown (≥ 100 A/s, start ≤ 30 ms) to E1 with code I601; the connector stays latched until the scooter releases it.",
+ "SYS-COM-009": "The EVSE shall set the applicable fault flag in 50AH (bytes 1–2) and 508H (charging_system_error / ev_supply_equipment_malfunction) in the next transmitted frame after detection, within the specified latency, as listed in the Protection sheet.",
+ "SYS-FLT-003": "On an Error or Emergency the EVSE shall set, in the next transmitted frame (≤ 120 ms), 508H ev_supply_equipment_stop_control = 1 and charging_system_error = 1 (charger or output fault) or ev_supply_equipment_malfunction = 1 (supply or internal fault), the matching 50AH fault bit, ev_supply_equipment_status = 0, ev_supply_equipment_ready = 0 and evse_charging_disable = 1.",
+ "SYS-STM-034": "Every change of a 508H, 509H or 50AH value caused by a state change shall be on the bus in the next transmitted frame, within the specified latency.",
  "SYS-STM-022": "If the voltage match is not reached within 3 s or 505H battery_voltage is outside 30–120 V, the EVSE shall perform an error shutdown (code E213) before any charging current flows.",
  "SYS-STM-029": "In E1 the EVSE shall keep transmitting with the output de-energised, wait without a time limit for the scooter to unlatch (503H ev_connector_latch_status = 0) and stop its CAN, and return to A after 1.2 s without 500H.",
  "SYS-SES-003": "In PAUSE the EVSE shall ignore the 1.2 s no-frame rule, closing the session and returning to A only when the resume window expires.",
@@ -124,4 +131,13 @@ RAT = {
  "SYS-PRD-006": "The bundled charger must fit the scooter's price point (TBC-46).",
  "SYS-PRD-007": "Only scooters meeting IR-01 can be charged; the list tells users and dealers which ones.",
  "SYS-PRD-008": "Plug-in-and-charge is the main user expectation for a home charger.",
+}
+
+FIELDS = {  # Rev C timing-budget corrections (Timing_Budget sheet)
+ "SYS-CHG-014": dict(param="Start delay", mn=None, nom=None, mx=30, unit="ms", src="Draft IS 17017-31 V2 Table 1, Table DD.4; Timing_Budget TB-01…03",
+                     rat="Table 1 allows 1 s, but Table DD.4 requires < 1 A within Iro/20 s of the event (1 s at 20 A, 75 ms at 1.5 A). Only a fast start meets both at every current (Timing_Budget TB-01…TB-03).", tc="TC-STM-08"),
+ "SYS-STM-026": dict(rat="Draft V2 Table 1 and Table DD.4: starting within 30 ms keeps the current below 1 A within Iro/20 s at every current. Key ON needs 200 A/s (V900 charging flow) and the charger cannot tell it from other scooter stops, so all scooter stops use 200 A/s (reference simulator finding)."),
+ "SYS-PRT-010": dict(rat="After the relays open, the scooter opens its contactor within about 100 ms, so a weld check 500 ms later usually sees no EV voltage (reference simulator finding). The D1 pre-check needs no EV voltage.", tc="TC-STM-10"),
+ "SYS-COM-009": dict(param="Latency", mx=120, unit="ms", rat="Frames go out every 100 ms ± 10 ms; a flag set just after a frame waits up to 110 ms plus the detection (Timing_Budget TB-17). 'Within one cycle' could not be met."),
+ "SYS-STM-034": dict(param="TX latency", mx=120, unit="ms", rat="Cycle 100 ms ± 10 ms (Timing_Budget TB-18); 100 ms could not be met."),
 }
