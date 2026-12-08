@@ -254,13 +254,58 @@ wpr.conditional_formatting.add(f"T{R0}:T{LPR}", FormulaRule(formula=[f'T{R0}="NO
 wpr.freeze_panes = "D6"; wpr.auto_filter.ref = f"A5:T{LPR}"
 setup(wpr, DOC, REV, a3=True, rows="5:5")
 
+# ---------------------------------------------------------------- CAN matrix (3.K), customer format
+import os
+import revc_canmatrix as CANM
+from openpyxl.styles import PatternFill
+wcm = wb.create_sheet("CAN_Matrix")
+WCM = [14, 8, 9, 24, 34, 9, 9, 78, 30, 34]
+widths(wcm, WCM); title(wcm, "3.K CAN matrix: one requirement per CAN signal, charger view (TX = the charger sends, RX = the charger receives)", DOC, REV)
+note(wcm, 4, "Columns A–H in the customer CAN-matrix format; I–J trace each row to its SyRS parent requirements and to the States-sheet rules that set or read the signal. Signal names, scaling and value names as in DBC "
+             "LECCS_IS17017-31_V2_V900.dbc (SYS-COM-011). Bus: 500 kbit/s, 11-bit IDs, DLC 8, Intel byte order (SYS-COM-001, SYS-COM-011). 'Not used' = AC-only frame (504H, 50BH): the DC-only V900 ignores 504H and never sends 50BH.")
+CM_H = 6
+hdr(wcm, CM_H, ["Requirement ID", "CAN ID", "Message Type", "Messages", "Signals/Node", "Scope", "Cycle (ms)", "State", "Parent requirement (SyRS)", "Used in (States sheet)"], h=32)
+_dbc = None
+for _p in (os.path.join(os.path.dirname(os.path.abspath(CANM.__file__)), "..", "..", "04_CAN", "LECCS_IS17017-31_V2_V900.dbc"),
+           "/home/claude/t7d/v900/can/dist/V900_LECCS_CANoe/dbc/LECCS_IS17017-31_V2_V900.dbc"):
+    if os.path.exists(_p): _dbc = open(_p, encoding="utf-8", errors="replace").read(); break
+assert _dbc, "DBC not found"
+CM_ROWS = CANM.rows()
+FILL_TX = PatternFill("solid", fgColor="EAF1FB"); FILL_RX = PatternFill("solid", fgColor="F2F2F2"); FILL_NU = PatternFill("solid", fgColor="FBE5D6")
+_prev = None; _band = False
+for i, x in enumerate(CM_ROWS):
+    r = CM_H + 1 + i
+    assert re.search(r"^ SG_ " + re.escape(x["sig"]) + r" ", _dbc, re.M), x["sig"]
+    assert re.search(r"^BO_ %d " % int(x["canid"], 16), _dbc, re.M), x["canid"]
+    _check_refs(x["parent"], x["rid"]); _check_refs(x["state"], x["rid"])
+    if x["canid"] != _prev: _band = not _band; _prev = x["canid"]
+    used = CANM.used_in(SC.ROWS, x["m"], x["sig"])
+    vals = [x["rid"], x["canid"], x["mtype"], x["msg"], x["sig"], x["scope"], x["cycle"], x["state"], x["parent"], used]
+    fill = FILL_NU if x["scope"] != "SW" else (FILL_TX if x["mtype"] == "TX" else FILL_RX) if _band else None
+    for j, v in enumerate(vals, 1):
+        c_ = cell(wcm, r, j, v, font=F_BOLD if j == 5 else F_BASE, al=WRAPC if j in (1, 2, 3, 6, 7) else WRAP)
+        if fill is not None and j <= 7: c_.fill = fill
+    wcm.row_dimensions[r].height = est_h(zip(vals, [w * 0.95 for w in WCM]))
+CM_LAST = CM_H + len(CM_ROWS)
+r = CM_LAST + 2; sec(wcm, r, "Summary", 10); r += 1
+for lab, f_ in [("Signals the charger transmits (TX)", f'=COUNTIFS(C{CM_H + 1}:C{CM_LAST},"TX",F{CM_H + 1}:F{CM_LAST},"SW")'),
+                ("Signals the charger receives (RX)", f'=COUNTIFS(C{CM_H + 1}:C{CM_LAST},"RX",F{CM_H + 1}:F{CM_LAST},"SW")'),
+                ("Signals in AC-only frames, not used (504H, 50BH)", f'=COUNTIF(F{CM_H + 1}:F{CM_LAST},"Not used")'),
+                ("Messages listed", f'=SUMPRODUCT(1/COUNTIF(B{CM_H + 1}:B{CM_LAST},B{CM_H + 1}:B{CM_LAST}))')]:
+    cell(wcm, r, 4, lab, font=F_BOLD); cell(wcm, r, 5, f_, al=WRAPC); r += 1
+wcm.freeze_panes = f"F{CM_H + 1}"; wcm.auto_filter.ref = f"A{CM_H}:J{CM_LAST}"
+setup(wcm, DOC, REV, a3=True, rows=f"{CM_H}:{CM_H}")
+N_CM = len(CM_ROWS)
+
 # ---------------------------------------------------------------- Fault management (3.J)
 import revc_faults as FMD
 wfm = wb.create_sheet("Fault_Management")
-WFM = [7, 6, 20, 10, 12, 24, 12, 32, 34, 34, 18, 36, 15, 26, 22, 20, 16, 11, 14]
-widths(wfm, WFM); title(wfm, "3.J Fault management: how each fault is entered, what the charger does while it is active, when it clears and the state after it clears (SYS-FLT-001…012)", DOC, REV)
-note(wfm, 4, "Built from the Protection sheet (thresholds, reaction, reset) and the States sheet (rule IDs in brackets). 'No output on' = INIT, A, SLEEP, UNAV, B1–B4, PAUSE, E1; 'output on' = D1–D4. "
-             "Recovery: green = clears by itself, amber = clears by itself with a limit, re-plug or start block, red = non-recoverable. Check = row still matches the Protection sheet (code, reaction class, recovery).")
+#        A   B   C   D   E   F   G   H   I   J   K   L   M   N   O  P  Q   R
+WFM = [17, 30, 11, 24, 34, 34, 15, 36, 12, 32, 34, 34, 26, 20, 7, 7, 11, 14]
+widths(wfm, WFM); title(wfm, "3.J Fault management: requirement, CAN signal, category, trigger and recovery of every fault, the state after it clears, and which faults are auto-recoverable (SYS-FLT-001…012)", DOC, REV)
+note(wfm, 4, "Section 2 lists every Protection row. Columns A–F: requirement ID, CAN signal (fault flags the charger sends while the fault is active; every error or emergency shutdown also sets 508H ev_supply_equipment_stop_control = 1, FLT-003), "
+             "category, fault name, trigger condition, recovery condition. Columns G–N give the recovery class, the state after it clears and how the fault is entered and monitored ('no output on' = INIT, A, SLEEP, UNAV, B1–B4, PAUSE, E1; "
+             "'output on' = D1–D4; rule IDs from the States sheet). Recovery: green = clears by itself, amber = clears by itself with a limit, re-plug or start block, red = non-recoverable. Check = row still matches the Protection sheet.")
 _RULE = re.compile(r"\b(?:AC|EC)-[A-Z0-9]+-\d{2}\b")
 _IDS = {x[0] for x in SC.ROWS}
 def _rules_ok(t, where):
@@ -275,58 +320,57 @@ def _mrow(ws, r, spans, vals, font=F_BASE, fill=None, al=WRAP):
         if c1 > c0: ws.merge_cells(start_row=r, start_column=c0, end_row=r, end_column=c1)
         hmax = max(hmax, est_h([(v, sum(WFM[c0 - 1:c1]) * 0.8)]))
     ws.row_dimensions[r].height = hmax
-r = 6; sec(wfm, r, "1. Recovery classes: which faults clear by themselves and which do not", 18); r += 1
-CSP = [(1, 1), (2, 3), (4, 7), (8, 8), (9, 10), (11, 12), (13, 14), (15, 16), (17, 18)]
-_mrow(wfm, r, CSP, ["#", "Recovery class", "Faults (codes)", "What happens", "While the fault is active", "State after it clears", "Limit / escalation", "# Protection rows", "Status"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+r = 6; sec(wfm, r, "1. Recovery classes: which faults clear by themselves and which do not", 17); r += 1
+CSP = [(1, 1), (2, 3), (4, 4), (5, 5), (6, 7), (8, 10), (11, 12), (13, 14), (15, 17)]
+_mrow(wfm, r, CSP, ["#", "Recovery class", "# faults", "Faults (codes)", "What happens", "While the fault is active", "State after it clears", "Limit / escalation", "Status"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
 FM_C0 = r; FM_N = len(FMD.CLASSES)
 FM0 = FM_C0 + FM_N + 3; FM1 = FM0 + len(TB.PROT) - 1
 assert FM0 == FMD.FM0, (FM0, FMD.FM0)
 for i, (cl, what, act, after, lim) in enumerate(FMD.CLASSES):
     codes_ = ", ".join((p_[17] if p_[17] != "—" else p_[0]) for p_ in TB.PROT if FMD.FM[p_[0]][0] == cl)
     for t in (what, act, after, lim): _rules_ok(t, cl); _check_refs(t, cl)
-    _mrow(wfm, r, CSP, [i + 1, cl, codes_, what, act, after, lim, f'=COUNTIF($M${FM0}:$M${FM1},B{r})', f'=IF(O{r}>0,"OK","UNUSED")'], al=WRAP)
-    wfm.cell(row=r, column=2).font = F_BOLD; wfm.cell(row=r, column=15).alignment = WRAPC; wfm.cell(row=r, column=17).alignment = WRAPC
+    _mrow(wfm, r, CSP, [i + 1, cl, f'=COUNTIF($G${FM0}:$G${FM1},B{r})', codes_, what, act, after, lim, f'=IF(D{r}>0,"OK","UNUSED")'], al=WRAP)
+    wfm.cell(row=r, column=2).font = F_BOLD
+    for c_ in (1, 4, 15): wfm.cell(row=r, column=c_).alignment = WRAPC
     r += 1
-r += 1; sec(wfm, r, "2. Every fault: entering, monitoring, clearing and the state after it clears (one row per Protection row; filter column M for the recovery class)", 18); r += 1
+r += 1; sec(wfm, r, "2. Every fault: requirement, CAN signal, trigger and recovery, then entering, monitoring and the state after it clears (one row per Protection row; filter column G for the recovery class)", 17); r += 1
 assert r == FM0 - 1, (r, FM0)
-hdr(wfm, r, ["Code", "Prot. ID", "Fault", "Group", "Monitored in", "Enters when (threshold; persistence)", "Reaction class", "Entering with no output on",
-             "Entering with the output on (D1–D4)", "While the fault is active (monitoring)", "Clears when (reset condition)", "State after it clears", "Recovery",
-             "Limit / escalation", "CAN flags (508H / 50AH)", "Status light / app", "Requirements", "Check", "Protection recovery"], h=42)
+hdr(wfm, r, ["Requirement ID", "CAN signal", "Category", "Fault name", "Trigger condition", "Recovery condition", "Recovery class", "State after it clears", "Reaction class",
+             "Entering with no output on", "Entering with the output on (D1–D4)", "While the fault is active (monitoring)", "Limit / escalation", "Status light / app",
+             "Prot. ID", "Code", "Check", "Protection recovery"], h=42)
 for i, p_ in enumerate(TB.PROT):
     r = FM0 + i
     cl, idle, out, act, after, lim, light, xreq = FMD.FM[p_[0]]
-    code = p_[17]
-    grp = FMD.GROUP.get(code[1], "Session") if code != "—" else "Session"
-    req = p_[18] + (", " + xreq if xreq else "")
-    for t in (idle, out, act, after, lim, req): _rules_ok(t, p_[0]); _check_refs(t, p_[0])
-    flags = (p_[14] if p_[14] != "—" else "—") + " / " + (p_[15] if p_[15] not in ("—", "") else "—")
-    vals = [code, p_[0], p_[2], grp, p_[9], f"{p_[5]}; {p_[7]}" if p_[7] not in ("—", "") else p_[5], p_[10], idle, out, act, p_[13], after, cl, lim, flags, light, req,
-            f'=IF(AND(INDEX(Protection!$R${R0}:$R${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=A{r},INDEX(Protection!$K${R0}:$K${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=G{r},'
-            f'INDEX(Protection!$M${R0}:$M${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=S{r}),"OK","CHANGED IN PROTECTION")', p_[12]]
+    req = FMD.req_id(p_); rec = FMD.recovery_cond(p_)
+    for t in (idle, out, act, after, lim, rec): _rules_ok(t, p_[0]); _check_refs(t, p_[0])
+    _check_refs(req, p_[0])
+    vals = [req, FMD.can_signal(p_), FMD.category(p_), FMD.fault_name(p_), FMD.trigger(p_), rec, cl, after, p_[10], idle, out, act, lim, light, p_[0], p_[17],
+            f'=IF(AND(INDEX(Protection!$R${R0}:$R${LPR},MATCH(O{r},Protection!$A${R0}:$A${LPR},0))=P{r},INDEX(Protection!$K${R0}:$K${LPR},MATCH(O{r},Protection!$A${R0}:$A${LPR},0))=I{r},'
+            f'INDEX(Protection!$M${R0}:$M${LPR},MATCH(O{r},Protection!$A${R0}:$A${LPR},0))=R{r}),"OK","CHANGED IN PROTECTION")', p_[12]]
     for j, v in enumerate(vals, 1):
-        cell(wfm, r, j, v, font=F_BOLD if j in (1, 13) else F_BASE, al=WRAPC if j in (1, 2, 4, 18) else WRAP)
-    wfm.row_dimensions[r].height = est_h(zip(vals[:17], [w * 0.82 for w in WFM]))
-wfm.column_dimensions["S"].hidden = True
-for rng in (f"M{FM0}:M{FM1}", f"B{FM_C0}:B{FM_C0 + FM_N - 1}"):
+        cell(wfm, r, j, v, font=F_BOLD if j in (4, 7) else F_BASE, al=WRAPC if j in (3, 15, 16, 17) else WRAP)
+    wfm.row_dimensions[r].height = est_h(zip(vals[:16], [w * 0.82 for w in WFM]))
+wfm.column_dimensions["R"].hidden = True
+for rng in (f"G{FM0}:G{FM1}", f"B{FM_C0}:B{FM_C0 + FM_N - 1}"):
     f0 = rng.split(":")[0]
     wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'ISNUMBER(SEARCH("Non-recoverable",{f0}))'], fill=DXF(RED)))
     wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'OR({f0}="Auto-recoverable",{f0}="Derating only (auto)",{f0}="Restart at power-up (auto)")'], fill=DXF(GRN)))
     wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'OR(ISNUMBER(SEARCH("escalates",{f0})),ISNUMBER(SEARCH("PAUSE",{f0})),ISNUMBER(SEARCH("re-plug",{f0})),ISNUMBER(SEARCH("blocked",{f0})))'], fill=DXF(AMB)))
-OKRED(wfm, f"R{FM0}:R{FM1}", f"R{FM0}")
-OKRED(wfm, f"Q{FM_C0}:Q{FM_C0 + FM_N - 1}", f"Q{FM_C0}")
-r = FM1 + 2; sec(wfm, r, "3. Fault reaction by state: what each class of fault does in every state (rule IDs from the States sheet)", 18); r += 1
-SSP = [(1, 3), (4, 6), (7, 8), (9, 9), (10, 10), (11, 12), (13, 14)]
+OKRED(wfm, f"Q{FM0}:Q{FM1}", f"Q{FM0}")
+OKRED(wfm, f"O{FM_C0}:O{FM_C0 + FM_N - 1}", f"O{FM_C0}")
+r = FM1 + 2; sec(wfm, r, "3. Fault reaction by state: what each class of fault does in every state (rule IDs from the States sheet)", 17); r += 1
+SSP = [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10), (11, 12), (13, 14)]
 _mrow(wfm, r, SSP, ["State"] + FMD.STATE_COLS, font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
 for row in FMD.BY_STATE:
     for t in row[1:]: _rules_ok(t, row[0])
     _mrow(wfm, r, SSP, list(row)); wfm.cell(row=r, column=1).font = F_BOLD; r += 1
-r += 1; sec(wfm, r, "4. Open points found while building this sheet", 18); r += 1
-OSP = [(1, 2), (3, 3), (4, 9), (10, 12), (13, 14)]
-_mrow(wfm, r, OSP, ["ID", "Topic", "Point", "Proposal", "Status"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
-for row in FMD.OPEN:
-    for t in row[2:]: _rules_ok(t, row[0]); _check_refs(t, row[0])
-    _mrow(wfm, r, OSP, list(row)); wfm.cell(row=r, column=1).font = F_BOLD; wfm.cell(row=r, column=3).font = F_BOLD; r += 1
-wfm.freeze_panes = "D4"; wfm.auto_filter.ref = f"A{FM0 - 1}:R{FM1}"
+r += 1; sec(wfm, r, "4. Open points found while building this sheet", 17); r += 1
+OSP = [(1, 1), (2, 3), (4, 4), (5, 8), (9, 12)]
+_mrow(wfm, r, OSP, ["ID", "Topic", "Status", "Point", "Proposal"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+for oid, topic, point, prop, status in FMD.OPEN:
+    for t in (point, prop): _rules_ok(t, oid); _check_refs(t, oid)
+    _mrow(wfm, r, OSP, [oid, topic, status, point, prop]); wfm.cell(row=r, column=1).font = F_BOLD; wfm.cell(row=r, column=2).font = F_BOLD; r += 1
+wfm.freeze_panes = "E4"; wfm.auto_filter.ref = f"A{FM0 - 1}:Q{FM1}"
 setup(wfm, DOC, REV, a3=True, rows=f"{FM0 - 1}:{FM0 - 1}")
 N_FM = len(TB.PROT)
 

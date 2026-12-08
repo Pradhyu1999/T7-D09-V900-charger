@@ -179,3 +179,67 @@ OPEN = [
  ("C-20", "Fixed (Changes C-20)", "Found while building this sheet and fixed in the States sheet: (1) a fault in B4 did not hold the start (FLT-007): new AC-B4-11; (2) D1 had no row for a supply, temperature, internal or scooter fault during the tests: new AC-D1-10 → E3; (3) P-40 auxiliary-rail undervoltage: recovery stated as a restart through INIT.",
   "Done", "Closed"),
 ]
+
+# ------------------------------------------------------------------ the six lead columns (requirement ID, CAN signal, category, fault name, trigger, recovery condition)
+import re as _re
+_M508 = {"charging_system_error": "508H charging_system_error = 1",
+         "charging_system_error + ev_supply_equipment_malfunction": "508H charging_system_error = 1, ev_supply_equipment_malfunction = 1",
+         "ev_authentication_status = 1": "508H ev_authentication_status = 1 (Failed) for 2 s",
+         "ev_incompatibility": "508H ev_incompatibility = 1",
+         "ev_supply_equipment_malfunction": "508H ev_supply_equipment_malfunction = 1",
+         "ev_supply_equipment_stop_control": "508H ev_supply_equipment_stop_control = 1",
+         "request_to_unlock_latch = 1": "508H request_to_unlock_latch = 1; 50AH safe_to_unlatch_connector = 1",
+         "— (ev_supply_equipment_stop_control = 1 only)": "508H ev_supply_equipment_stop_control = 1 only; no charger fault bit (FLT-005)", "—": ""}
+_CAN_OVR = {"W104": "508H available_dc_output_current reduced (no fault flag)", "W105": "508H available_dc_output_current reduced (no fault flag)",
+            "W403": "508H available_dc_output_current reduced (no fault flag)", "W405": "508H available_dc_output_current capped at 10 A (no fault flag)",
+            "E305": "508H charging_system_error = 1 for 2 s", "E309": "508H charging_system_error = 1 for 2 s",
+            "E306": "508H ev_incompatibility = 1 (kept); charging_system_error = 1 for 2 s at the 6 s timeout",
+            "I602": "— (no CAN change)", "I605": "PAUSE values: 508H ev_authentication_status = 2, evse_charging_disable = 1, ev_supply_equipment_status = 0",
+            "I606": "508H ev_authentication_status = 0 (new session)", "I607": "— (no flag; the charger waits)", "—": "— (standby values in the next cycle)"}
+_RESET = {"Cause gone": "Cause gone (value back within the limit)", "Next attempt": "Nothing to clear: the next 500H starts a new attempt",
+          "Next recovery attempt": "Input current within the limit at the next recovery attempt", "—": "Nothing to clear",
+          "Auto": "Value back within the limit", "Reboot": "Controller rebooted and the power-on self-test passed", "Next start": "Nothing to clear: the next start is normal"}
+
+def req_id(p):
+    ids = _re.findall(r"SYS-[A-Z]{3}-\d{3}", p[18]) + _re.findall(r"SYS-[A-Z]{3}-\d{3}", FM[p[0]][7])
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return "SYS-FLT-002 (Protection row " + p[0] + "; derived: " + p[18].replace("Derived (", "").rstrip(")") + ")"
+    return ", ".join(ids)
+
+def can_signal(p):
+    code = p[17] if p[17] != "—" else "—"
+    if code in _CAN_OVR: return _CAN_OVR[code]
+    out = [_M508[p[14]]] if _M508.get(p[14]) else []
+    b = p[15]
+    if b not in ("—", "— (no 50AH bit)"):
+        out.append("50AH " + (b.replace(" (while still powered)", " = 1 (while the charger still has power)") if "(" in b else b + " = 1"))
+    if code == "E212": out.append("50AH safe_to_unlatch_connector = 0 while the connector side is > 60 V")
+    return "\n".join(out) or "—"
+
+def category(p):
+    code = p[17]
+    return GROUP.get(code[1], "Session") if code != "—" else "Session"
+
+def fault_name(p):
+    return (p[17] + " " if p[17] != "—" else "") + p[2]
+
+def trigger(p):
+    t = f"{p[3]}: {p[5]}"
+    if p[7] not in ("—", "") and p[7] not in p[5]: t += f", for {p[7]}"
+    return t + f". Monitored in: {p[9]}"
+
+def recovery_cond(p):
+    cl = FM[p[0]][0]; code = p[17]
+    reset = _RESET.get(p[13], p[13])
+    if cl == NRR: return "Not recoverable: power cycle with a passing self-test"
+    if cl == NRR3: return "Attempts 1–2 retry automatically. After the 3rd: not recoverable; power cycle with a passing self-test"
+    if cl == NRS: return "Not recoverable: service reset from the owner's app (the cause survives power cycles)"
+    if cl == POWER: return reset + ("" if "self-test" in reset else "; the power-on self-test passes")
+    if cl == REPLUG: return "Scooter unplugged (silent for 1.2 s); the next plug-in is a new session"
+    if cl in (AUTO, AUTOX):
+        s = reset + ". To resume a stopped charge: a 500H and a 503H with latch = 1 received after entering E3, and fewer than 3 recoveries this session"
+        if cl == AUTOX: s += (" (E501: reboot instead)" if code == "E501" else "") + "; repeat limit not reached"
+        return s
+    if cl == AUTOP: return reset + ". To resume: the same scooter (VIN) back within the 10 min resume window, or frames back while still latched in E3"
+    return reset
