@@ -6,6 +6,7 @@ import sys, re
 sys.path.insert(0, "/home/claude/t7d/v900/syrs750")
 import revc_data as RC        # applies Rev C to the Rev B data modules (must come first)
 import revc_tables as TB
+import revc_faults as FMD
 from revc_states import ROWS as SC_ROWS
 import common as C
 C.DATE = "07-Dec-2026"
@@ -657,7 +658,9 @@ CR = [("C-01", "750 W rating: DCO-003/004, SN-02, key design values, DV acceptan
       ("C-15", "Priority class and rank for every action condition; evaluation rule STM-035. Classifying exposed and fixed: hot-charger wait vs handshake timeout (B1), supply fault vs resume window (PAUSE), schedule hold vs start button (B4), key-ON race at the end of D4, E1 never returning to idle.", "SyRS, FW design", "Review Dec 2026"),
       ("C-16", "State_Checks sheet (transition matrix and per-state formulas, 14 script checks in check_states.py) and a JSON state table for tooling; fixed D1 → A entry mismatch and transition T-38.", "SyRS, FW, CANoe", "Review Dec 2026"),
       ("C-17", "Timing_Budget sheet: 22 reaction chains against Draft V2. Corrected: normal shutdown start 1 s → 30 ms (CHG-014, STM-026, SES-007; Table DD.4 Iro/20 s), fault flag and state-change latency 100 → 120 ms (COM-009, FLT-003, STM-034). New FLT-012, STM-035, SSR FW-009, FW-010, AUX-004, CTL-008, CTL-009; TBC-49, TBC-50.", "SyRS, FW, HW", "Review Dec 2026"),
-      ("C-18", "Findings from building the reference simulator: failed attempts counted once (EC-B1-01); recoveries counted on E3 → B4 (EC-E3-01, EC-B4-02); EC-A-03 also entered from B2A and PAUSE; D2 limit when the scooter never closes its contactor (AC-D2-03); scooter stops ramp at 200 A/s (STM-026); weld pre-check in D1 (AC-D1-09, PRT-010, P-23); IR-01: VIN after every CAN start. New column 'Enters via' and checks SC-15, SC-16; D4 decides E1 vs PAUSE on a 500H within the last 200 ms (AC-D4-05, key-ON race); available_dc_output_current restored on entry to D2 (EC-D2-01); weld pre-check compares with the test voltage after 250 ms (AC-D1-09). 17 executable scenarios in the reference simulator.", "SyRS, FW, scooter OEM", "Reference simulator Dec 2026")]
+      ("C-18", "Findings from building the reference simulator: failed attempts counted once (EC-B1-01); recoveries counted on E3 → B4 (EC-E3-01, EC-B4-02); EC-A-03 also entered from B2A and PAUSE; D2 limit when the scooter never closes its contactor (AC-D2-03); scooter stops ramp at 200 A/s (STM-026); weld pre-check in D1 (AC-D1-09, PRT-010, P-23); IR-01: VIN after every CAN start. New column 'Enters via' and checks SC-15, SC-16; D4 decides E1 vs PAUSE on a 500H within the last 200 ms (AC-D4-05, key-ON race); available_dc_output_current restored on entry to D2 (EC-D2-01); weld pre-check compares with the test voltage after 250 ms (AC-D1-09). 17 executable scenarios in the reference simulator.", "SyRS, FW, scooter OEM", "Reference simulator Dec 2026"),
+      ("C-19", "Ramp-down to idle check (reference simulator, 12 stop cases): D4 had no exit when the scooter stops and then goes silent with battery_soc = 100 % or an EV fault (key ON at the end of the CV taper), so the charger stayed in D4. New AC-D4-09 → A (EC-A-02 now also entered from D4) and transition T-45. AC-E3-02 / EC-B4-02: recovery needs a 500H and a 503H (latch = 1) received after entering E3; before, the last frames from before a pull-out under load (E308) counted and the charger went E3 → B4 → D1 on a connector that had been pulled out. All other stop cases reach idle: user / button stop and full charge via E1, key ON below 100 % via PAUSE (resume window), faults via E3.", "SyRS, FW, CANoe", "Reference simulator Dec 2026"),
+      ("C-20", "New sheet Fault_Management (3.J): for every Protection row how the fault is entered with and without output, monitoring, reset condition, the state after it clears, recovery class and limit; fault reaction by state; open points OP-1…OP-5. Gaps found and fixed: a fault in B4 did not hold the start (new AC-B4-11, FLT-007); D1 had no row for a supply, temperature, internal or scooter fault during the tests (new AC-D1-10 → E3, EC-E3-02 widened); P-40 recovery stated as a restart through INIT.", "SyRS, FW, CANoe", "Fault management review Dec 2026")]
 table(wh, r, ["CR", "Change", "", "Affected documents", "Reason"], [(a, b, None, c, d) for a, b, c, d in CR], WH, center=(1,))
 for k in range(len(CR) + 1): wh.merge_cells(start_row=r + k, start_column=2, end_row=r + k, end_column=3)
 for k, x in enumerate(CR): wh.row_dimensions[r + 1 + k].height = est_h([(x[1], 80), (x[2], 30)])
@@ -759,6 +762,7 @@ QG = [("Requirements without a DV test", f'=COUNTIF({SR("qt")},"NO TEST")', 0),
       ("Timing chains over their limit (Timing_Budget)", '=COUNTIF(Timing_Budget!$P:$P,"OVER")', 0),
       ("Transitions citing an unknown requirement", f'=COUNTIF(Transitions!$H${R0}:$H${R0 + len(TB.TRANS) - 1},"MISSING")', 0),
       ("Protection codes without a user text", f'=COUNTIF(Protection!$T${R0}:$T${R0 + len(TB.PROT) - 1},"NO TEXT")', 0),
+      ("Fault_Management rows out of step with the Protection sheet", f'=COUNTIF(Fault_Management!$R${FMD.FM0}:$R${FMD.FM0 + len(TB.PROT) - 1},"<>OK")', 0),
       ("Parameters citing an unknown TBC item", f'=COUNTIF(Parameters!$K${R0}:$K${R0 + len(TB.P) - 1},"NOT FOUND")', 0),
       ("Compound statements (two 'shall'): review at SRR, split or justify", f'=COUNTIF({SR("qw")},"COMPOUND")', None)]
 for i, (lab, f, tgt) in enumerate(QG):
@@ -795,7 +799,7 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
       "state-by-state behaviour, session, CAN, protection and fault handling, with values, rationale, verification, allocation and full traceability. Baseline for subsystem design, the DVP and type testing.",
       "SE-SOR-V900-001 SOR & Spec; SE-DVP-V900-001 DVP&R; SE-CAN-V900-001 Rev B CAN matrix; DBC LECCS_IS17017-31_V2_V900.dbc; SE-FMEA-V900-001 DFMEA; V900 flow and state-machine drawings; "
       "Draft IS 17017-31 Version 2; IS 17017-31:2024; IS 17017-2-7:2023",
-      [("Summary", "Live statistics by section, type, priority, method, verification status and Rev C change; 17 quality gates; chart"),
+      [("Summary", "Live statistics by section, type, priority, method, verification status and Rev C change; 21 quality gates; chart"),
        ("Intro", "1. Purpose, scope, ID scheme, attributes, verification methods, writing rules, weak-word list, design baseline, deviations D-01…D-03"),
        ("Context", "2. External and internal interfaces, subsystems, operating states, assumptions and constraints, key design values (750 W)"),
        ("Needs", "2.7 Stakeholder needs with live coverage counts"),
@@ -806,6 +810,7 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
        ("State_Checks", "3.H Transition matrix, per-state checks and 14 build-script checks of the state machine"),
        ("Timing_Budget", "3.I Timing chain of every safety reaction (detection to output) against the Draft V2 limits, with formula inputs"),
        ("Protection", f"3.D {len(TB.PROT)} protection rows: threshold, persistence, reaction, recovery, LECCS flags, code"),
+       ("Fault_Management", "3.J Fault management: for every fault how it is entered with and without output, what the charger does while it is active, when it clears and the state after it clears; recovery classes; fault reaction by state; open points"),
        ("Error_Codes", "3.E Error / warning / information codes with app texts and user actions"),
        ("Parameters", f"3.F Register of {len(TB.P)} timers, thresholds and limits"),
        ("HMI", "3.G Status light, button and app status"),
@@ -1085,6 +1090,82 @@ wpr.conditional_formatting.add(f"T{R0}:T{LPR}", FormulaRule(formula=[f'T{R0}="NO
 wpr.freeze_panes = "D6"; wpr.auto_filter.ref = f"A5:T{LPR}"
 setup(wpr, DOC, REV, a3=True, rows="5:5")
 
+# ---------------------------------------------------------------- Fault management (3.J)
+import revc_faults as FMD
+wfm = wb.create_sheet("Fault_Management")
+WFM = [7, 6, 20, 10, 12, 24, 12, 32, 34, 34, 18, 36, 15, 26, 22, 20, 16, 11, 14]
+widths(wfm, WFM); title(wfm, "3.J Fault management: how each fault is entered, what the charger does while it is active, when it clears and the state after it clears (SYS-FLT-001…012)", DOC, REV)
+note(wfm, 4, "Built from the Protection sheet (thresholds, reaction, reset) and the States sheet (rule IDs in brackets). 'No output on' = INIT, A, SLEEP, UNAV, B1–B4, PAUSE, E1; 'output on' = D1–D4. "
+             "Recovery: green = clears by itself, amber = clears by itself with a limit, re-plug or start block, red = non-recoverable. Check = row still matches the Protection sheet (code, reaction class, recovery).")
+_RULE = re.compile(r"\b(?:AC|EC)-[A-Z0-9]+-\d{2}\b")
+_IDS = {x[0] for x in SC.ROWS}
+def _rules_ok(t, where):
+    for m in _RULE.findall(t or ""): assert m in _IDS, (where, m)
+def _mrow(ws, r, spans, vals, font=F_BASE, fill=None, al=WRAP):
+    hmax = 12.0
+    for (c0, c1), v in zip(spans, vals):
+        for c in range(c0, c1 + 1):
+            x = ws.cell(row=r, column=c); x.border = BORDER
+            if fill: x.fill = fill
+        x = ws.cell(row=r, column=c0, value=v); x.font = font; x.alignment = al
+        if c1 > c0: ws.merge_cells(start_row=r, start_column=c0, end_row=r, end_column=c1)
+        hmax = max(hmax, est_h([(v, sum(WFM[c0 - 1:c1]) * 0.8)]))
+    ws.row_dimensions[r].height = hmax
+r = 6; sec(wfm, r, "1. Recovery classes: which faults clear by themselves and which do not", 18); r += 1
+CSP = [(1, 1), (2, 3), (4, 7), (8, 8), (9, 10), (11, 12), (13, 14), (15, 16), (17, 18)]
+_mrow(wfm, r, CSP, ["#", "Recovery class", "Faults (codes)", "What happens", "While the fault is active", "State after it clears", "Limit / escalation", "# Protection rows", "Status"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+FM_C0 = r; FM_N = len(FMD.CLASSES)
+FM0 = FM_C0 + FM_N + 3; FM1 = FM0 + len(TB.PROT) - 1
+assert FM0 == FMD.FM0, (FM0, FMD.FM0)
+for i, (cl, what, act, after, lim) in enumerate(FMD.CLASSES):
+    codes_ = ", ".join((p_[17] if p_[17] != "—" else p_[0]) for p_ in TB.PROT if FMD.FM[p_[0]][0] == cl)
+    for t in (what, act, after, lim): _rules_ok(t, cl); _check_refs(t, cl)
+    _mrow(wfm, r, CSP, [i + 1, cl, codes_, what, act, after, lim, f'=COUNTIF($M${FM0}:$M${FM1},B{r})', f'=IF(O{r}>0,"OK","UNUSED")'], al=WRAP)
+    wfm.cell(row=r, column=2).font = F_BOLD; wfm.cell(row=r, column=15).alignment = WRAPC; wfm.cell(row=r, column=17).alignment = WRAPC
+    r += 1
+r += 1; sec(wfm, r, "2. Every fault: entering, monitoring, clearing and the state after it clears (one row per Protection row; filter column M for the recovery class)", 18); r += 1
+assert r == FM0 - 1, (r, FM0)
+hdr(wfm, r, ["Code", "Prot. ID", "Fault", "Group", "Monitored in", "Enters when (threshold; persistence)", "Reaction class", "Entering with no output on",
+             "Entering with the output on (D1–D4)", "While the fault is active (monitoring)", "Clears when (reset condition)", "State after it clears", "Recovery",
+             "Limit / escalation", "CAN flags (508H / 50AH)", "Status light / app", "Requirements", "Check", "Protection recovery"], h=42)
+for i, p_ in enumerate(TB.PROT):
+    r = FM0 + i
+    cl, idle, out, act, after, lim, light, xreq = FMD.FM[p_[0]]
+    code = p_[17]
+    grp = FMD.GROUP.get(code[1], "Session") if code != "—" else "Session"
+    req = p_[18] + (", " + xreq if xreq else "")
+    for t in (idle, out, act, after, lim, req): _rules_ok(t, p_[0]); _check_refs(t, p_[0])
+    flags = (p_[14] if p_[14] != "—" else "—") + " / " + (p_[15] if p_[15] not in ("—", "") else "—")
+    vals = [code, p_[0], p_[2], grp, p_[9], f"{p_[5]}; {p_[7]}" if p_[7] not in ("—", "") else p_[5], p_[10], idle, out, act, p_[13], after, cl, lim, flags, light, req,
+            f'=IF(AND(INDEX(Protection!$R${R0}:$R${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=A{r},INDEX(Protection!$K${R0}:$K${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=G{r},'
+            f'INDEX(Protection!$M${R0}:$M${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=S{r}),"OK","CHANGED IN PROTECTION")', p_[12]]
+    for j, v in enumerate(vals, 1):
+        cell(wfm, r, j, v, font=F_BOLD if j in (1, 13) else F_BASE, al=WRAPC if j in (1, 2, 4, 18) else WRAP)
+    wfm.row_dimensions[r].height = est_h(zip(vals[:17], [w * 0.82 for w in WFM]))
+wfm.column_dimensions["S"].hidden = True
+for rng in (f"M{FM0}:M{FM1}", f"B{FM_C0}:B{FM_C0 + FM_N - 1}"):
+    f0 = rng.split(":")[0]
+    wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'ISNUMBER(SEARCH("Non-recoverable",{f0}))'], fill=DXF(RED)))
+    wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'OR({f0}="Auto-recoverable",{f0}="Derating only (auto)",{f0}="Restart at power-up (auto)")'], fill=DXF(GRN)))
+    wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'OR(ISNUMBER(SEARCH("escalates",{f0})),ISNUMBER(SEARCH("PAUSE",{f0})),ISNUMBER(SEARCH("re-plug",{f0})),ISNUMBER(SEARCH("blocked",{f0})))'], fill=DXF(AMB)))
+OKRED(wfm, f"R{FM0}:R{FM1}", f"R{FM0}")
+OKRED(wfm, f"Q{FM_C0}:Q{FM_C0 + FM_N - 1}", f"Q{FM_C0}")
+r = FM1 + 2; sec(wfm, r, "3. Fault reaction by state: what each class of fault does in every state (rule IDs from the States sheet)", 18); r += 1
+SSP = [(1, 3), (4, 6), (7, 8), (9, 9), (10, 10), (11, 12), (13, 14)]
+_mrow(wfm, r, SSP, ["State"] + FMD.STATE_COLS, font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+for row in FMD.BY_STATE:
+    for t in row[1:]: _rules_ok(t, row[0])
+    _mrow(wfm, r, SSP, list(row)); wfm.cell(row=r, column=1).font = F_BOLD; r += 1
+r += 1; sec(wfm, r, "4. Open points found while building this sheet", 18); r += 1
+OSP = [(1, 2), (3, 3), (4, 9), (10, 12), (13, 14)]
+_mrow(wfm, r, OSP, ["ID", "Topic", "Point", "Proposal", "Status"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+for row in FMD.OPEN:
+    for t in row[2:]: _rules_ok(t, row[0]); _check_refs(t, row[0])
+    _mrow(wfm, r, OSP, list(row)); wfm.cell(row=r, column=1).font = F_BOLD; wfm.cell(row=r, column=3).font = F_BOLD; r += 1
+wfm.freeze_panes = "D4"; wfm.auto_filter.ref = f"A{FM0 - 1}:R{FM1}"
+setup(wfm, DOC, REV, a3=True, rows=f"{FM0 - 1}:{FM0 - 1}")
+N_FM = len(TB.PROT)
+
 # ---------------------------------------------------------------- Parameters
 wpa = wb.create_sheet("Parameters")
 WPA = [9, 12, 46, 22, 9, 11, 26, 13, 24, 9, 10]
@@ -1117,9 +1198,9 @@ note(whm, r + 2, "Fault blink groups follow the first digit of the code (Error_C
 setup(whm, DOC, REV, land=True)
 N_STA, N_TRA, N_PRO, N_PAR, N_ERR = len(TB.STATES), len(TB.TRANS), len(TB.PROT), len(TB.P), len(codes)
 
-order = ["Cover", "Summary", "Intro", "Context", "Needs", "SyRS", "States", "State_Overview", "Transitions", "State_Checks", "Protection", "Timing_Budget", "Error_Codes", "Parameters", "HMI", "SSR", "VCRM", "Allocation", "RTM", "Safety", "DV_Tests", "TCS", "TBC", "Standards", "Glossary", "Changes"]
+order = ["Cover", "Summary", "Intro", "Context", "Needs", "SyRS", "States", "State_Overview", "Transitions", "State_Checks", "Protection", "Fault_Management", "Timing_Budget", "Error_Codes", "Parameters", "HMI", "SSR", "VCRM", "Allocation", "RTM", "Safety", "DV_Tests", "TCS", "TBC", "Standards", "Glossary", "Changes"]
 wb._sheets = [wb[n] for n in order]
-for n in order: wb[n].sheet_properties.tabColor = {"Summary": "2F5597", "SyRS": "C00000", "Cover": NAVY, "States": "C55A11", "State_Overview": "C55A11", "Transitions": "C55A11", "State_Checks": "C55A11", "Timing_Budget": "C55A11", "Protection": "C55A11", "Error_Codes": "C55A11", "Parameters": "C55A11", "HMI": "C55A11"}.get(n, "8EA9DB")
+for n in order: wb[n].sheet_properties.tabColor = {"Summary": "2F5597", "SyRS": "C00000", "Cover": NAVY, "States": "C55A11", "State_Overview": "C55A11", "Transitions": "C55A11", "State_Checks": "C55A11", "Timing_Budget": "C55A11", "Protection": "C55A11", "Fault_Management": "C55A11", "Error_Codes": "C55A11", "Parameters": "C55A11", "HMI": "C55A11"}.get(n, "8EA9DB")
 wb.active = 1
 wb.save(OUT)
 print("saved", OUT, "SYS", N_SYS, "SSR", N_SSR, "tests", N_T, "TBC items", N_TBC, "states", N_STA, "transitions", N_TRA, "protection", N_PRO, "parameters", N_PAR, "codes", N_ERR)

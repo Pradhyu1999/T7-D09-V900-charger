@@ -177,6 +177,7 @@ const V900C = (() => {
             return a.length === 3 && b.length === 6 && c.length === 8 ? a + b + c : null; }
     supplyFault() { return ["E101", "E102", "E103"].some(k => this.faults[k]); }
     tempFault() { return !!this.faults.E401; }
+    startHold() { return this.supplyFault() || this.tempFault() || !!this.cls("error") || !!this.cls("emergency") || this.evError(); }  // AC-B4-11 (FLT-007)
     hot() { return this.sim.w.Ths >= K.TSTART; }
     nrFault() { return Object.keys(this.faults).find(k => FAULT[k] && FAULT[k].nr); }
     cls(kind) { return Object.keys(this.faults).find(k => FAULT[k] && FAULT[k].cls === kind && !FAULT[k].nr); }
@@ -213,7 +214,7 @@ const V900C = (() => {
       if (this.nrFault() && !OWN_NR.has(this.st) && this.st !== "SHUTDOWN" && this.st !== "D2") {
         this.sim.rule("EC-SHUTDOWN-01 (any state)", this.st, "SHUTDOWN"); return this.enter("SHUTDOWN", "EC-SHUTDOWN-01");
       }
-      if (this.st === "B4" && !this.holdActive() && this.v500("wait_request_to_delay_energy_transfer") !== 1 && this.v500("ev_charging_position") !== 1) this.perm += S.dt;
+      if (this.st === "B4" && !this.holdActive() && !this.startHold() && this.v500("wait_request_to_delay_energy_transfer") !== 1 && this.v500("ev_charging_position") !== 1) this.perm += S.dt;
       for (const r of CONT[this.st] || []) AC[r.id].a(this);
       const edge = new Set();
       for (const r of RANKED[this.st] || []) {
@@ -406,6 +407,7 @@ const V900C = (() => {
     "AC-B4-08": { g: c => c.tx.unlock === 1 && c.v503("ev_connector_latch_status") === 0, via: "EC-B1-02" },
     "AC-B4-09": { g: c => !c.tx.unlock && c.v503("ev_connector_latch_status") === 0, via: "EC-B3-03" },
     "AC-B4-10": { g: c => c.silent(), via: "EC-A-02" },
+    "AC-B4-11": { g: c => c.startHold(), a: () => {} },
     // D1
     "AC-D1-01": { g: c => (c.d1.ph === "weld" && c.sim.t >= c.d1.t + 250 && c.sim.w.vConn <= 10) || (c.d1.ph === "sc" && (c.v500("requested_dc_output_current") || 0) === 0 && c.hm(c.d1.t) >= K.D1SC),
                   a: c => { if (c.d1.ph === "weld") { c.d1.ph = "sc"; c.d1.t = c.sim.t; c.pw.relays = true; c.pw.vSet = 12; return; }
@@ -416,6 +418,7 @@ const V900C = (() => {
     "AC-D1-05": { g: c => c.d1.fails >= 3, a: c => { c.raise(c.d1.fail); if (c.d1.fail === "E207") c.bitsSc = 1; }, via: "EC-SHUTDOWN-03" },
     "AC-D1-06": { g: c => c.d1.ph === "done", via: "EC-D2-01" },
     "AC-D1-07": { g: c => c.v500("ev_charging_enabled") === 0 || c.v500("ev_charging_stop_control") === 1, via: "EC-B4-03" },
+    "AC-D1-10": { g: c => !!(c.cls("error") || c.cls("emergency")) || c.evError(), a: c => { c.e3code = c.cls("emergency") || c.cls("error") || "E307"; if (c.e3code === "E307") c.code("E307"); }, via: "EC-E3-02" },
     "AC-D1-08": { g: c => c.canTimeout(), a: c => { c.e3code = "E304"; c.raise("E304"); }, via: "EC-E3-02" },
     "AC-D1-09": { g: c => c.d1.ph === "weld" && c.sim.t >= c.d1.t + 250 && c.sim.w.vConn > 10 && Math.abs(c.sim.w.vConn - c.sim.w.vChg) <= 2 && Math.abs(c.sim.w.vConn - (c.v(0x505, "battery_voltage") || -99)) > 2, a: c => { c.raise("E212"); c.pw.en = false; }, via: "EC-SHUTDOWN-01" },
     // D2
@@ -427,7 +430,7 @@ const V900C = (() => {
                   a: c => { c.e3code = "E213"; c.code("E213"); }, via: "EC-E3-02" },
     "AC-D2-04": { g: c => c.v500("ev_charging_stop_control") === 1 || c.v500("ev_charging_enabled") === 0, via: "EC-D4-01" },
     "AC-D2-05": { g: c => c.canTimeout(), a: c => { c.e3code = "E304"; c.raise("E304"); }, via: "EC-D4-03" },
-    "AC-D2-06": { g: c => !!(c.cls("error") || c.cls("emergency") || c.nrFault()), a: c => { c.e3code = c.nrFault() || c.cls("emergency") || c.cls("error"); },
+    "AC-D2-06": { g: c => !!(c.cls("error") || c.cls("emergency") || c.nrFault()) || c.evError(), a: c => { c.e3code = c.nrFault() || c.cls("emergency") || c.cls("error") || "E307"; if (c.e3code === "E307") c.code("E307"); },
                   via: c => FAULT[c.e3code].cls === "emergency" ? "EC-D4-04" : "EC-D4-03" },
     // D3
     "AC-D3-01": { a: c => { if (c.hm(c.loopT) >= K.LOOP) { c.loopT += K.LOOP; c.loop(); } } },
@@ -455,13 +458,15 @@ const V900C = (() => {
     "AC-PAUSE-07": { g: c => c.sim.t >= c.sess.resumeUntil, via: "EC-A-06" },
     "AC-PAUSE-08": { g: c => c.supplyFault() || c.tempFault(), a: () => {} },
     // D4
-    "AC-D4-01": { g: c => c.sim.w.iOut < 1 && c.pw.relays, a: c => { c.pw.relays = false; c.pw.en = false; c.pw.opReq = 2; c.tx.status = 0; c.tx.ready = 0; c.d4.open = c.sim.t; } },
+    "AC-D4-01": { g: c => c.sim.w.iOut < 1 && (c.pw.relays || c.d4.open === undefined), a: c => { c.pw.relays = false; c.pw.en = false; c.pw.opReq = 2; c.tx.status = 0; c.tx.ready = 0; c.d4.open = c.sim.t; } },
     "AC-D4-02": { g: c => !c.pw.relays && c.sim.w.vConn <= 60 && c.sim.w.iOut < 1, a: c => { c.tx.safe = 1; } },
     "AC-D4-03": { g: c => c.d4.open !== undefined && c.hm(c.d4.open) >= 500 && c.sim.w.vConn > 60 && c.sim.w.evCont && Math.abs(c.sim.w.vChg - c.sim.w.vConn) <= 10 && c.sim.w.inj.weld,
                   a: c => { c.raise("E212"); }, via: "EC-SHUTDOWN-01" },
     "AC-D4-04": { g: c => c.d4.open !== undefined && c.tx.safe && ["end of charge", "user stop"].includes(c.d4.cause), via: "EC-E1-01" },
     "AC-D4-05": { g: c => c.d4.open !== undefined && c.tx.safe && c.d4.cause === "scooter" && c.hm(c.d4.open) >= K.SILENT && c.age(0x500) < 200, via: "EC-E1-01" },
     "AC-D4-06": { g: c => c.d4.open !== undefined && c.d4.cause === "scooter" && c.silent() && (c.rx[0x501] || {}).battery_soc < 100 && !c.evError(), via: "EC-PAUSE-01" },
+    "AC-D4-09": { g: c => c.d4.open !== undefined && c.d4.cause === "scooter" && c.silent() && ((c.rx[0x501] || {}).battery_soc >= 100 || c.evError()),
+                  a: c => { if (c.evError()) c.code("E307", "logged at session end"); c.closeSession("scooter ended – CAN off"); }, via: "EC-A-02" },
     "AC-D4-07": { g: c => c.d4.open !== undefined && ["error", "emergency"].includes(c.d4.cause) && !c.nrFault() && c.sim.w.iOut < 1, via: "EC-E3-01" },
     "AC-D4-08": { g: c => c.d4.open !== undefined && !!c.nrFault() && c.sim.w.iOut < 1, via: "EC-SHUTDOWN-01" },
     // E1
@@ -472,7 +477,7 @@ const V900C = (() => {
     // E3
     "AC-E3-01": { a: c => { c.outputOff(); Object.assign(c.tx, { status: 0, ready: 0, disable: 1 }); if (c.sim.w.iOut < 1 && c.sim.w.vConn <= 60) c.tx.safe = 1;
                             const k = c.e3code; c.e3clear = !k || !FAULT[k] || !FAULT[k].clr || FAULT[k].clr(c); } },
-    "AC-E3-02": { g: c => c.e3clear && fresh500(c) && c.v503("ev_connector_latch_status") === 1 && (!c.sess || c.sess.rec < 3) && !c.evError(),
+    "AC-E3-02": { g: c => c.e3clear && fresh500(c) && c.rxT[0x500] > c.tE && c.rxT[0x503] > c.tE && c.v503("ev_connector_latch_status") === 1 && (!c.sess || c.sess.rec < 3) && !c.evError(),
                   a: c => { if (c.e3code) c.clear(c.e3code); c.e3code = null; c.canLoss = false; }, via: "EC-B4-02" },
     "AC-E3-03": { g: c => c.e3clear && c.sess && c.sess.rec >= 3, a: c => { if (!c.e3stuck) { c.e3stuck = true; c.sim.ev("3 recoveries used: staying in E3 until the scooter leaves (SES-009)"); } } },
     "AC-E3-04": { g: c => c.silent() && c.canLoss && c.sess && c.sess.vin, a: c => { c.canLoss = false; }, via: "EC-PAUSE-02" },
@@ -534,7 +539,7 @@ const V900C = (() => {
         case "HS": if (c508.ev_authentication_status === 2 && t - this.canStart >= 1100 && this.cT[0x508] > this.canStart) this.go("LATCH"); break;
         case "LATCH": if (w.latch) { this.go("EN"); break; } if (!this.inj.noLatch && dt >= 300) { w.latch = true; this.go("EN"); } break;
         case "EN": if (!w.latch) { this.go("LATCH"); break; } if (dt >= 200 && !this.inj.noPerm) { this.en = 1; this.go("WREADY"); } break;
-        case "WREADY": if (c508.ev_supply_equipment_ready === 1 && c508.evse_charging_disable === 0) this.go("PRE"); if (!w.latch) this.go("LATCH"); break;
+        case "WREADY": if (w.evCont && w.iOut < 1) w.evCont = false; if (c508.ev_supply_equipment_ready === 1 && c508.evse_charging_disable === 0) this.go("PRE"); if (!w.latch) this.go("LATCH"); break;
         case "PRE": {
           const vb = w.vBat(0);
           if (c509.dc_output_voltage !== undefined && Math.abs(c509.dc_output_voltage - vb) <= 5) { if (dt >= 50) { w.evCont = true; this.iReq = p.iBms; this.go("CHG"); } } else this.t0 = t;
@@ -570,7 +575,7 @@ const V900C = (() => {
         B.send("EV", 0x500, enc(0x500, { energy_transfer_system_error: I.bmsErr ? 1 : 0, ev_charging_enabled: this.en, ev_charging_position: I.wrongPos ? 1 : 0,
              ev_charging_stop_control: this.stop, wait_request_to_delay_energy_transfer: I.delay ? 1 : 0, digital_communication_toggle: 0,
              requested_dc_output_current: this.iReq, dc_output_voltage_target_parameter: p.vCv, dc_output_voltage_limit_parameter: I.vlim ? 130 : p.vLim }));
-        B.send("EV", 0x501, enc(0x501, { control_protocol_number: I.proto ? 2 : 1, battery_soc: Math.floor(w.soc * 100), maximum_charging_time: 600,
+        B.send("EV", 0x501, enc(0x501, { control_protocol_number: I.proto ? 2 : 1, battery_soc: this.socRep ?? Math.floor(w.soc * 100), maximum_charging_time: 600,
              estimated_charging_time: Math.round((1 - w.soc) * p.Q / 14 * 60) }));
         B.send("EV", 0x502, enc(0x502, { ev_voltage_control_option: this.sim.o.vco ? 1 : 0 }));
         B.send("EV", 0x503, enc(0x503, { requested_charging_mode: I.ac ? 0 : 1, ev_connector_latch_status: w.latch ? 1 : 0, ev_charging_error: I.bmsErr ? 1 : 0 }));
@@ -732,7 +737,8 @@ const V900C = (() => {
         s.run(2000); s.plug(); s.until(x => x.c.st === "D3", 20000); s.run(5000);
         s.inject("forceOut", true); s.run(1500);
         ck("E308 emergency", s.events.some(e => e.code === "E308"));
-        const m = s.meas.find(x => x.name.startsWith("Emergency")); ck("Output < 1 A within 30 ms", m && m.ok); } },
+        const m = s.meas.find(x => x.name.startsWith("Emergency")); ck("Output < 1 A within 30 ms", m && m.ok);
+        ck("Back to idle: D4 → E3 → A once the scooter is gone", s.until(x => x.c.st === "A", 5000) > 0 && s.states.map(x => x.st).join(" ").includes("D4 E3 A")); } },
     { id: "S14", title: "Power cut while charging → restart → PAUSE → resume", tc: "TC-STM-10", fn: (s, ck) => {
         s.run(2000); s.plug(); s.until(x => x.c.st === "D3", 20000); s.run(5000);
         s.mainsSwitch(false); s.run(3000); s.mainsSwitch(true);
@@ -753,6 +759,33 @@ const V900C = (() => {
         const ch = adv.filter((x, i) => i && x[1] !== adv[i - 1][1]).map(x => x[0]);
         ck("Derating active", s.c.derate.lim < 20);
         ck("Changes at least 20 s apart (DCO-021)", ch.every((t, i) => !i || t - ch[i - 1] >= 20000)); } },
+    { id: "S18", title: "Key ON while the scooter reports 100 % during ramp-down → idle (AC-D4-09)", tc: "TC-STM-08", fn: (s, ck) => {
+        s.run(2000); s.plug(); s.until(x => x.c.st === "D3", 20000); s.run(5000); s.e.socRep = 100; s.keyOn();
+        ck("Ramp-down (D4)", s.until(x => x.c.st === "D4", 1000) > 0);
+        ck("Idle (A) within 3 s, through AC-D4-09", s.until(x => x.c.st === "A", 3000) > 0 && fired(s, "AC-D4-09"));
+        ck("Session closed, not paused", s.sessions.length === 1 && s.sessions[0].why === "scooter ended – CAN off" && !s.states.some(x => x.st === "PAUSE")); } },
+    { id: "S19", title: "Every way out of ramp-down ends in idle (stop-case matrix)", tc: "TC-STM-08", fn: (s, ck) => {
+        const mk = () => { const x = new Sim({ histDt: 60000 }); x.run(2000); x.plug(); x.until(y => y.c.st === "D3", 20000); x.run(3000); return x; };
+        const idle = (x, ms) => x.until(y => y.c.st === "A", ms) > 0;
+        let x = mk(); x.app("stop"); x.run(20000); x.keyOn(); ck("App stop → E1 → key ON → A", idle(x, 5000) && x.states.map(y => y.st).join(" ").includes("D4 E1 A"));
+        x = mk(); x.app("button"); x.run(20000); x.keyOn(); ck("Button stop → E1 → key ON → A", idle(x, 5000) && x.states.map(y => y.st).join(" ").includes("D4 E1 A"));
+        x = mk(); x.keyOn(); ck("Key ON below 100 % → PAUSE → A when the window ends", idle(x, x.K.RESUME + 10000) && x.states.map(y => y.st).join(" ").includes("D4 PAUSE A"));
+        x = mk(); x.mains(170); x.run(15000); x.keyOn(); ck("Error (mains low) → E3 → key ON → A", idle(x, 5000) && x.states.map(y => y.st).join(" ").includes("D4 E3 A"));
+        x = mk(); x.inject("forceOut", true); ck("Pulled out under load → E3 → A", idle(x, 5000) && x.states.map(y => y.st).join(" ").includes("D4 E3 A"));
+        x = mk(); x.e.socRep = 100; x.keyOn(); ck("Key ON at 100 % → A (AC-D4-09)", idle(x, 5000) && x.states.map(y => y.st).join(" ").includes("D4 A"));
+        x = mk(); x.e.mute = x.t + 99 * MIN; ck("CAN lost for good → E3 → PAUSE → A", idle(x, x.K.RESUME + 10000) && x.states.map(y => y.st).join(" ").includes("D4 E3 PAUSE A"));
+        s.run(1); } },
+    { id: "S20", title: "Fault during the D1 tests → E3 → recovers → charging (AC-D1-10)", tc: "TC-FLT-01", fn: (s, ck) => {
+        s.run(2000); s.plug(); ck("Reaches the D1 tests", s.until(x => x.c.st === "D1", 20000) > 0);
+        s.inject("link", true); ck("Power-module link lost in D1 → E3 through AC-D1-10", s.until(x => x.c.st === "E3", 1000) > 0 && fired(s, "AC-D1-10"));
+        ck("Test voltage off, output ≤ 60 V", s.w.vConn <= 60 && !s.w.relays);
+        s.inject("link", false); ck("Link back → B4 → D1 → D3 charging", s.until(x => x.c.st === "D3", 20000) > 0 && s.states.map(x => x.st).join(" ").includes("E3 B4 D1 D2 D3")); } },
+    { id: "S21", title: "Supply fault in B4 holds the start; start follows when it clears (AC-B4-11)", tc: "TC-FLT-01", fn: (s, ck) => {
+        s.run(2000); s.app("schedule", 300000); s.plug(); ck("Scheduled hold in B4", s.until(x => x.c.st === "B4", 20000) > 0);
+        s.mains(170); s.run(2000); ck("E103 raised", !!s.c.faults.E103);
+        s.app("startNow"); s.run(5000); ck("Start now pressed: stays in B4 while the fault is active", s.c.st === "B4" && fired(s, "AC-B4-11"));
+        s.mains(230); ck("Mains back: D1 starts once E103 clears (10 s above 190 V)", s.until(x => x.c.st === "D1", 20000) > 9000);
+        ck("Then charging", s.until(x => x.c.st === "D3", 20000) > 0); } },
   ];
   function runScenario(sc) {
     const s = new Sim(Object.assign({ histDt: 5000 }, sc.o || {})), checks = [];

@@ -33,7 +33,7 @@ C("INIT", "Any check fails, or the self-test is not finished in 3 s", "Log E502;
 
 # ---------------------------------------------------------------- A
 E("A", "INIT", "Self-test passed; no session to resume", "Transmit 508H, 509H, 510H, 50AH every 100 ms and 584H–587H every 1 s with the standby values (State_Overview); status light 'Ready'; OCPP Available", "First frame ≤ 100 ms after the self-test", "STM-003, STM-004, COM-002, COM-004", "TC-STM-01")
-E("A", "B1, B2, B2A, B3, B4, E1, E3", NOSCOOT + " with the output not energised (not in PAUSE); in B1 also ev_charging_stop_control = 1", "Close the attempt or session record; standby values in the next cycle; reset the connection block and attempt counter", "≤ 100 ms", "CHG-022", "TC-STM-02")
+E("A", "B1, B2, B2A, B3, B4, D4, E1, E3", NOSCOOT + " with the output not energised (not in PAUSE); in B1 also ev_charging_stop_control = 1", "Close the attempt or session record; standby values in the next cycle; reset the connection block and attempt counter", "≤ 100 ms", "CHG-022", "TC-STM-02")
 E("A", "B1, B2, B2A, PAUSE", "Handshake not complete 6 s after the first 500H, or the EV values became incompatible (B2A, PAUSE)", "charging_system_error = 1 for 2 s (E305, or E306 when a value was incompatible), then the standby values; failed-attempt counter + 1; block the connection after the 3rd failed attempt; a paused session is closed", "≤ 100 ms", "CHG-010, STM-012", "TC-STM-02")
 E("A", "B2A", "Authentication failed: owner refused, or 60 s without Success", "ev_authentication_status = 1 Failed for 2 s (I603), then 0; block the connection", "≤ 100 ms", "STM-014", "TC-STM-03")
 E("A", "B3", "No latch 5 s after Success", "charging_system_error = 1 for 2 s (E309), then the standby values; failed-attempt counter + 1", "≤ 100 ms", "STM-015", "TC-STM-04")
@@ -98,7 +98,7 @@ C("B3", NOSCOOT, "Close the attempt (a resumed session is closed)", "≤ 100 ms"
 
 # ---------------------------------------------------------------- B4
 E("B4", "B3", "503H ev_connector_latch_status = 1", "Start the 60 s permission timer (runs only while no EVSE hold is active); evse_charging_disable = 1; ev_supply_equipment_ready = 0", "—", "STM-016, SES-011", "TC-STM-04")
-E("B4", "E3", "Fault cause cleared (Protection reset condition), 500H present, ev_connector_latch_status = 1, recoveries < 3", "charging_system_error = 0 and fault flags cleared; ev_supply_equipment_stop_control = 0; recovery counter + 1; start the permission timer", "≤ 100 ms", "STM-030, CHG-020", "TC-FLT-01")
+E("B4", "E3", "Fault cause cleared (Protection reset condition), a 500H and a 503H with ev_connector_latch_status = 1 received after entering E3, recoveries < 3", "charging_system_error = 0 and fault flags cleared; ev_supply_equipment_stop_control = 0; recovery counter + 1; start the permission timer", "≤ 100 ms", "STM-030, CHG-020", "TC-FLT-01")
 E("B4", "D1", "ev_charging_enabled = 0 or ev_charging_stop_control = 1 during the D1 tests", "Test voltage off; ≤ 60 V", "≤ 100 ms", "STM-018", "TC-STM-05")
 C("B4", "ev_charging_enabled = 1, ev_charging_stop_control = 0, ev_charging_position = 0, charging_system_error = 0 and no hold", "Start the D1 tests", "≤ 1 s", "D1", "STM-016, CHG-005", "TC-STM-04")
 C("B4", "Schedule or app hold active", "No energy transfer; status light 'Scheduled'; OCPP SuspendedEVSE; permission timer held", "—", "Stay", "STM-017", "TC-SES-02")
@@ -110,6 +110,7 @@ C("B4", "60 s without permission and no hold", "request_to_unlock_latch = 1 with
 C("B4", "Unlock requested (I604) and 503H ev_connector_latch_status = 0", "request_to_unlock_latch = 0; one more handshake for this connection", "≤ 100 ms", "B1", "SES-011", "TC-STM-04")
 C("B4", "503H ev_connector_latch_status = 0 without an unlock request", "Wait for the latch again", "≤ 100 ms", "B3", "PRT-012", "TC-STM-04", k="Progress")
 C("B4", NOSCOOT, "Close the attempt or session", "≤ 100 ms", "A", "CHG-022", "TC-STM-04")
+C("B4", "Supply, temperature or internal fault active, or an EV-reported error (Protection P-01…P-11, P-29, P-32…P-37, P-40…P-42)", "Set the fault flags (FLT-003, FLT-007); no D1 start; hold the permission timer; the start follows from AC-B4-01 once the fault clears", "Next cycle", "Stay", "FLT-007", "TC-FLT-01", k="Block (guard)")
 
 # ---------------------------------------------------------------- D1
 E("D1", "B4", "Permission present and no hold (AC-B4-01 / 03 / 04)", "Charger_OpReq = 0x01 (test); D1 attempt counter = 1; ev_supply_equipment_ready = 0; safe_to_unlatch_connector = 1", "≤ 1 s", "STM-018, CHG-011", "TC-STM-05")
@@ -123,6 +124,7 @@ C("D1", "All checks passed", "Test voltage off; V ≤ 60 V", "—", "D2", "STM-0
 C("D1", "ev_charging_enabled = 0 or ev_charging_stop_control = 1", "Abort the tests; test voltage off", "≤ 100 ms", "B4", "STM-018", "TC-STM-05")
 C("D1", "500H, 501H, 503H or 505H missing for 1000 ms", "Error shutdown; E304; can_comm_fail = 1", "≤ 100 ms after the timeout", "E3", "COM-006", "TC-COM-04")
 C("D1", "Weld pre-check before the short-circuit test: relays commanded open, module test voltage settled (250 ms), connector side > 10 V and within 2 V of the test voltage (not at the 505H battery voltage, which means the scooter contactor is still closed)", "Relay weld: E212; keep the relays commanded open; safe_to_unlatch_connector = 0 while the connector is > 60 V", "≤ 100 ms", "SHUTDOWN", "PRT-010, PRT-011", "TC-STM-10")
+C("D1", "Error- or emergency-class fault (Protection sheet) or an EV-reported error during the tests (other than E211 and E304, which have their own rows)", "Test voltage off; discharge to ≤ 60 V; fault flags (FLT-003); D1 attempt not counted", "≤ 100 ms", "E3", "FLT-001, FLT-003", "TC-FLT-01", k="Error fault")
 
 # ---------------------------------------------------------------- D2
 E("D2", "D1", "All D1 checks passed", "Same cycle: evse_charging_disable = 0; ev_supply_equipment_ready = 1; safe_to_unlatch_connector = 0; available_dc_output_current = min(20 A, 750 W ÷ 505H battery_voltage) (restored after the 0 A of a previous D4). Charger_OpReq = 0x01, Charger_CtrlMode = 0x01 at 0 A. New session: energy counter = 0", "1 cycle", "STM-020", "TC-STM-06")
@@ -175,6 +177,7 @@ C("D4", "Output off after a scooter stop, and 1.2 s later a 500H received within
 C("D4", "Output off after a scooter stop, then " + NOSCOOT.lower() + ", battery_soc < 100 %, no EV fault", "Keep the session", "≤ 100 ms after the 1.2 s", "PAUSE", "SES-001", "TC-SES-01")
 C("D4", "Output off after a recoverable fault", "Hold the fault flags", "—", "E3", "STM-030", "TC-FLT-01", k="Error fault")
 C("D4", "Output off after a non-recoverable fault (FLT-010)", "Hold the fault flags", "≤ 100 ms", "SHUTDOWN", "FLT-010, FLT-011", "TC-STM-10")
+C("D4", "Output off after a scooter stop, then " + NOSCOOT.lower() + ", and battery_soc = 100 % or an EV fault reported (no pause: the charge is complete or the scooter failed)", "Close the session record (end reason 'scooter ended – CAN off'; E307 logged if an EV fault was reported); standby values in the next cycle", "≤ 100 ms after the 1.2 s", "A", "STM-028, CHG-022", "TC-STM-08", k="Scooter gone")
 
 # ---------------------------------------------------------------- E1
 E("E1", "D4", "Normal end (end of charge, user stop or scooter stop): relays open, V ≤ 60 V, no weld", "Close the session record; Charger_CtrlMode = 0x03; evse_charging_disable = 1; ev_supply_equipment_stop_control = 0; request_to_unlock_latch = 0; safe_to_unlatch_connector = 1; status light 'Complete'; OCPP Finishing", "1 cycle", "STM-028, FUN-009", "TC-STM-08")
@@ -185,9 +188,9 @@ C("E1", "Supply or temperature fault", "Set the fault flags only", "Next cycle",
 
 # ---------------------------------------------------------------- E3
 E("E3", "D4", "Error or emergency shutdown finished, cause recoverable", "Hold charging_system_error = 1 (charger / output) or ev_supply_equipment_malfunction = 1 (supply / internal) and the 50AH bit; ev_supply_equipment_stop_control = 1; log the event (time, code, state, V_IN, V_OUT, I_OUT, hottest temperature, VIN); status light 'Fault'; OCPP Faulted", "1 cycle", "STM-030, FLT-003, FLT-009", "TC-FLT-01")
-E("E3", "D1, D2", "Recoverable fault before current flows (E211 polarity, E213 no match, E304 in D1)", "As EC-E3-01", "1 cycle", "PRT-009, STM-022", "TC-STM-06")
+E("E3", "D1, D2", "Recoverable fault before current flows (E211 polarity, E213 no match, E304 in D1, any other error- or emergency-class fault during the D1 tests)", "As EC-E3-01", "1 cycle", "PRT-009, STM-022", "TC-STM-06")
 C("E3", "Always in E3", "Output off; Charger_OpReq = 0x02; " + STOPV + "; evse_charging_disable = 1; safe_to_unlatch_connector = 1 once I < 1 A and V ≤ 60 V", "Every 100 ms", "Stay", "STM-030", "TC-FLT-01")
-C("E3", "Cause cleared, 500H present, ev_connector_latch_status = 1 and recoveries < 3", "Clear the fault flags", "≤ 100 ms", "B4", "STM-030, CHG-020", "TC-FLT-01")
+C("E3", "Cause cleared, a 500H and a 503H with ev_connector_latch_status = 1 received after entering E3 (frames from before the fault do not count), and recoveries < 3", "Clear the fault flags", "≤ 100 ms", "B4", "STM-030, CHG-020", "TC-FLT-01")
 C("E3", "Cause cleared but 3 recoveries already in this session", "Keep the flags; no further recovery until the scooter leaves", "—", "Stay", "SES-009", "TC-FLT-01")
 C("E3", NOSCOOT + " after an E304 CAN loss with a resumable session", "Keep the session", "≤ 100 ms", "PAUSE", "SES-010", "TC-SES-01")
 C("E3", NOSCOOT + " in all other cases", "Close the session", "≤ 100 ms", "A", "STM-030", "TC-FLT-01")
@@ -252,12 +255,12 @@ VIA = {
  "AC-B2A-02": "EC-B3-01", "AC-B2A-04": "EC-B3-01", "AC-B2A-05": "EC-A-04", "AC-B2A-06": "EC-A-03", "AC-B2A-07": "EC-A-02",
  "AC-B3-01": "EC-B4-01", "AC-B3-02": "EC-A-05", "AC-B3-03": "EC-A-02",
  "AC-B4-01": "EC-D1-01", "AC-B4-03": "EC-D1-01", "AC-B4-08": "EC-B1-02", "AC-B4-09": "EC-B3-03", "AC-B4-10": "EC-A-02",
- "AC-D1-02": "EC-E3-02", "AC-D1-05": "EC-SHUTDOWN-03", "AC-D1-06": "EC-D2-01", "AC-D1-07": "EC-B4-03", "AC-D1-08": "EC-E3-02", "AC-D1-09": "EC-SHUTDOWN-01",
+ "AC-D1-02": "EC-E3-02", "AC-D1-05": "EC-SHUTDOWN-03", "AC-D1-06": "EC-D2-01", "AC-D1-07": "EC-B4-03", "AC-D1-08": "EC-E3-02", "AC-D1-09": "EC-SHUTDOWN-01", "AC-D1-10": "EC-E3-02",
  "AC-D2-02": "EC-D3-01", "AC-D2-03": "EC-E3-02", "AC-D2-04": "EC-D4-01", "AC-D2-05": "EC-D4-03", "AC-D2-06": "EC-D4-03 / EC-D4-04",
  "AC-D3-06": "EC-D4-01", "AC-D3-07": "EC-D4-02", "AC-D3-08": "EC-D4-02", "AC-D3-09": "EC-D4-03", "AC-D3-10": "EC-D4-03", "AC-D3-11": "EC-D4-03",
  "AC-D3-12": "EC-D4-04", "AC-D3-13": "EC-D4-03 / EC-D4-04",
  "AC-PAUSE-04": "EC-B3-02", "AC-PAUSE-05": "EC-B2A-02", "AC-PAUSE-06": "EC-A-03", "AC-PAUSE-07": "EC-A-06",
- "AC-D4-03": "EC-SHUTDOWN-01", "AC-D4-04": "EC-E1-01", "AC-D4-05": "EC-E1-01", "AC-D4-06": "EC-PAUSE-01", "AC-D4-07": "EC-E3-01", "AC-D4-08": "EC-SHUTDOWN-01",
+ "AC-D4-03": "EC-SHUTDOWN-01", "AC-D4-04": "EC-E1-01", "AC-D4-05": "EC-E1-01", "AC-D4-06": "EC-PAUSE-01", "AC-D4-07": "EC-E3-01", "AC-D4-08": "EC-SHUTDOWN-01", "AC-D4-09": "EC-A-02",
  "AC-E1-02": "EC-A-02", "AC-E1-03": "EC-D1-02",
  "AC-E3-02": "EC-B4-02", "AC-E3-04": "EC-PAUSE-02", "AC-E3-05": "EC-A-02", "AC-E3-06": "EC-SHUTDOWN-01",
  "AC-SHUTDOWN-03": "EC-INIT-01", "AC-SHUTDOWN-04": "EC-INIT-02",

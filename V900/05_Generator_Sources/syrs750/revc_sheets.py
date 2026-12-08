@@ -254,6 +254,82 @@ wpr.conditional_formatting.add(f"T{R0}:T{LPR}", FormulaRule(formula=[f'T{R0}="NO
 wpr.freeze_panes = "D6"; wpr.auto_filter.ref = f"A5:T{LPR}"
 setup(wpr, DOC, REV, a3=True, rows="5:5")
 
+# ---------------------------------------------------------------- Fault management (3.J)
+import revc_faults as FMD
+wfm = wb.create_sheet("Fault_Management")
+WFM = [7, 6, 20, 10, 12, 24, 12, 32, 34, 34, 18, 36, 15, 26, 22, 20, 16, 11, 14]
+widths(wfm, WFM); title(wfm, "3.J Fault management: how each fault is entered, what the charger does while it is active, when it clears and the state after it clears (SYS-FLT-001…012)", DOC, REV)
+note(wfm, 4, "Built from the Protection sheet (thresholds, reaction, reset) and the States sheet (rule IDs in brackets). 'No output on' = INIT, A, SLEEP, UNAV, B1–B4, PAUSE, E1; 'output on' = D1–D4. "
+             "Recovery: green = clears by itself, amber = clears by itself with a limit, re-plug or start block, red = non-recoverable. Check = row still matches the Protection sheet (code, reaction class, recovery).")
+_RULE = re.compile(r"\b(?:AC|EC)-[A-Z0-9]+-\d{2}\b")
+_IDS = {x[0] for x in SC.ROWS}
+def _rules_ok(t, where):
+    for m in _RULE.findall(t or ""): assert m in _IDS, (where, m)
+def _mrow(ws, r, spans, vals, font=F_BASE, fill=None, al=WRAP):
+    hmax = 12.0
+    for (c0, c1), v in zip(spans, vals):
+        for c in range(c0, c1 + 1):
+            x = ws.cell(row=r, column=c); x.border = BORDER
+            if fill: x.fill = fill
+        x = ws.cell(row=r, column=c0, value=v); x.font = font; x.alignment = al
+        if c1 > c0: ws.merge_cells(start_row=r, start_column=c0, end_row=r, end_column=c1)
+        hmax = max(hmax, est_h([(v, sum(WFM[c0 - 1:c1]) * 0.8)]))
+    ws.row_dimensions[r].height = hmax
+r = 6; sec(wfm, r, "1. Recovery classes: which faults clear by themselves and which do not", 18); r += 1
+CSP = [(1, 1), (2, 3), (4, 7), (8, 8), (9, 10), (11, 12), (13, 14), (15, 16), (17, 18)]
+_mrow(wfm, r, CSP, ["#", "Recovery class", "Faults (codes)", "What happens", "While the fault is active", "State after it clears", "Limit / escalation", "# Protection rows", "Status"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+FM_C0 = r; FM_N = len(FMD.CLASSES)
+FM0 = FM_C0 + FM_N + 3; FM1 = FM0 + len(TB.PROT) - 1
+assert FM0 == FMD.FM0, (FM0, FMD.FM0)
+for i, (cl, what, act, after, lim) in enumerate(FMD.CLASSES):
+    codes_ = ", ".join((p_[17] if p_[17] != "—" else p_[0]) for p_ in TB.PROT if FMD.FM[p_[0]][0] == cl)
+    for t in (what, act, after, lim): _rules_ok(t, cl); _check_refs(t, cl)
+    _mrow(wfm, r, CSP, [i + 1, cl, codes_, what, act, after, lim, f'=COUNTIF($M${FM0}:$M${FM1},B{r})', f'=IF(O{r}>0,"OK","UNUSED")'], al=WRAP)
+    wfm.cell(row=r, column=2).font = F_BOLD; wfm.cell(row=r, column=15).alignment = WRAPC; wfm.cell(row=r, column=17).alignment = WRAPC
+    r += 1
+r += 1; sec(wfm, r, "2. Every fault: entering, monitoring, clearing and the state after it clears (one row per Protection row; filter column M for the recovery class)", 18); r += 1
+assert r == FM0 - 1, (r, FM0)
+hdr(wfm, r, ["Code", "Prot. ID", "Fault", "Group", "Monitored in", "Enters when (threshold; persistence)", "Reaction class", "Entering with no output on",
+             "Entering with the output on (D1–D4)", "While the fault is active (monitoring)", "Clears when (reset condition)", "State after it clears", "Recovery",
+             "Limit / escalation", "CAN flags (508H / 50AH)", "Status light / app", "Requirements", "Check", "Protection recovery"], h=42)
+for i, p_ in enumerate(TB.PROT):
+    r = FM0 + i
+    cl, idle, out, act, after, lim, light, xreq = FMD.FM[p_[0]]
+    code = p_[17]
+    grp = FMD.GROUP.get(code[1], "Session") if code != "—" else "Session"
+    req = p_[18] + (", " + xreq if xreq else "")
+    for t in (idle, out, act, after, lim, req): _rules_ok(t, p_[0]); _check_refs(t, p_[0])
+    flags = (p_[14] if p_[14] != "—" else "—") + " / " + (p_[15] if p_[15] not in ("—", "") else "—")
+    vals = [code, p_[0], p_[2], grp, p_[9], f"{p_[5]}; {p_[7]}" if p_[7] not in ("—", "") else p_[5], p_[10], idle, out, act, p_[13], after, cl, lim, flags, light, req,
+            f'=IF(AND(INDEX(Protection!$R${R0}:$R${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=A{r},INDEX(Protection!$K${R0}:$K${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=G{r},'
+            f'INDEX(Protection!$M${R0}:$M${LPR},MATCH(B{r},Protection!$A${R0}:$A${LPR},0))=S{r}),"OK","CHANGED IN PROTECTION")', p_[12]]
+    for j, v in enumerate(vals, 1):
+        cell(wfm, r, j, v, font=F_BOLD if j in (1, 13) else F_BASE, al=WRAPC if j in (1, 2, 4, 18) else WRAP)
+    wfm.row_dimensions[r].height = est_h(zip(vals[:17], [w * 0.82 for w in WFM]))
+wfm.column_dimensions["S"].hidden = True
+for rng in (f"M{FM0}:M{FM1}", f"B{FM_C0}:B{FM_C0 + FM_N - 1}"):
+    f0 = rng.split(":")[0]
+    wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'ISNUMBER(SEARCH("Non-recoverable",{f0}))'], fill=DXF(RED)))
+    wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'OR({f0}="Auto-recoverable",{f0}="Derating only (auto)",{f0}="Restart at power-up (auto)")'], fill=DXF(GRN)))
+    wfm.conditional_formatting.add(rng, FormulaRule(formula=[f'OR(ISNUMBER(SEARCH("escalates",{f0})),ISNUMBER(SEARCH("PAUSE",{f0})),ISNUMBER(SEARCH("re-plug",{f0})),ISNUMBER(SEARCH("blocked",{f0})))'], fill=DXF(AMB)))
+OKRED(wfm, f"R{FM0}:R{FM1}", f"R{FM0}")
+OKRED(wfm, f"Q{FM_C0}:Q{FM_C0 + FM_N - 1}", f"Q{FM_C0}")
+r = FM1 + 2; sec(wfm, r, "3. Fault reaction by state: what each class of fault does in every state (rule IDs from the States sheet)", 18); r += 1
+SSP = [(1, 3), (4, 6), (7, 8), (9, 9), (10, 10), (11, 12), (13, 14)]
+_mrow(wfm, r, SSP, ["State"] + FMD.STATE_COLS, font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+for row in FMD.BY_STATE:
+    for t in row[1:]: _rules_ok(t, row[0])
+    _mrow(wfm, r, SSP, list(row)); wfm.cell(row=r, column=1).font = F_BOLD; r += 1
+r += 1; sec(wfm, r, "4. Open points found while building this sheet", 18); r += 1
+OSP = [(1, 2), (3, 3), (4, 9), (10, 12), (13, 14)]
+_mrow(wfm, r, OSP, ["ID", "Topic", "Point", "Proposal", "Status"], font=F_HDR, fill=FILL_HDR, al=CENTER); r += 1
+for row in FMD.OPEN:
+    for t in row[2:]: _rules_ok(t, row[0]); _check_refs(t, row[0])
+    _mrow(wfm, r, OSP, list(row)); wfm.cell(row=r, column=1).font = F_BOLD; wfm.cell(row=r, column=3).font = F_BOLD; r += 1
+wfm.freeze_panes = "D4"; wfm.auto_filter.ref = f"A{FM0 - 1}:R{FM1}"
+setup(wfm, DOC, REV, a3=True, rows=f"{FM0 - 1}:{FM0 - 1}")
+N_FM = len(TB.PROT)
+
 # ---------------------------------------------------------------- Parameters
 wpa = wb.create_sheet("Parameters")
 WPA = [9, 12, 46, 22, 9, 11, 26, 13, 24, 9, 10]

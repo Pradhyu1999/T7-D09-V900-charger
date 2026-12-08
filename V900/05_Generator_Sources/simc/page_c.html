@@ -244,14 +244,14 @@ ol.find{padding-left:1.3em;margin:0}ol.find li{margin-bottom:10px}
   </div>
 
   <div class="pane" id="p-find">
-    <p style="margin-top:0">Building this model as an executable form of the States sheet exposed these issues in the requirements. All are fixed in SyRS Rev C (Changes C-15 to C-18) unless marked open.</p>
+    <p style="margin-top:0">Building this model as an executable form of the States sheet exposed these issues in the requirements. All are fixed in SyRS Rev C (Changes C-15 to C-20) unless marked open.</p>
     <ol class="find" id="flist"></ol>
   </div>
 
   <div class="pane" id="p-about">
     <div class="two">
       <div class="detail"><h3 style="margin-top:0">What the model is</h3>
-        <p>The charger runs the 148 entry and action conditions of the States sheet, each bound to code by its ID, evaluated every 1 ms in rank order (SYS-STM-035). The build fails if a row has no code or code has no row, so the model and the table cannot drift apart.</p>
+        <p>The charger runs the 151 entry and action conditions of the States sheet, each bound to code by its ID, evaluated every 1 ms in rank order (SYS-STM-035). The build fails if a row has no code or code has no row, so the model and the table cannot drift apart.</p>
         <p>The scooter follows interface requirement IR-01 (TBC-25). Frames are encoded and decoded from DBC LECCS_IS17017-31_V2_V900.dbc.</p></div>
       <div class="detail"><h3 style="margin-top:0">Simplifications</h3>
         <p>Ideal bus with no arbitration or bit errors. Battery: OCV table, R0 and one RC branch. Power stage: current source with ramps, CV limit and 10 ms command period. Heatsink: 7.6 % losses, 0.7 K/W, 10 min time constant. Timing inputs are the Timing_Budget assumptions (TBC-50).</p></div>
@@ -286,6 +286,10 @@ const FIND = [
   ["available_dc_output_current is set to 0 in D4 and nothing restored it, so after a recovery, resume or top-up the charger would advertise 0 A forever. Now restored on entry to D2.", "EC-D2-01"],
   ["A normal stop allowed 1 s to start, which breaks Table DD.4 (below 1 A within Iro/20 s) at low current. Now 30 ms, with stop frames handled on reception.", "CHG-014, FW-010"],
   ["Fault flags and state changes 'within one cycle' cannot be met with a 100 ms ± 10 ms frame cycle. Now 120 ms.", "COM-009, STM-034"],
+  ["Key ON while the scooter already reports 100 % (end of the CV taper) left the charger in ramp-down for ever: no row covered a scooter that stops and goes silent at 100 % or with an EV fault. New AC-D4-09 goes straight to idle.", "AC-D4-09, T-45, EC-A-02"],
+  ["After a pull-out under load (E308), recovery counted the last frames from before the fault, so the charger went E3 → B4 → D1 on a connector that had been pulled out. Recovery now needs a 500H and a 503H received after entering E3.", "AC-E3-02, EC-B4-02"],
+  ["A supply, temperature or internal fault in B4 did not hold the start (FLT-007 says no session starts until it clears). New AC-B4-11 holds the start and the permission timer.", "AC-B4-11"],
+  ["D1 had no row for a supply, temperature, internal or scooter fault during the tests. New AC-D1-10: test voltage off, then E3.", "AC-D1-10, EC-E3-02"],
   ["A hot charger in B1 blocked the 6 s handshake timeout; a supply fault in PAUSE stopped the resume window; a schedule hold hid the start button; E1 never returned to idle if the scooter stopped its CAN without unlatching.", "Priority classes, C-15"],
 ];
 let sim, playing = true, speed = 10, plugAt = 2000, lastUI = 0, lastChart = 0, rulesN = 0, win = 120000, prevSig = {}, chgT = {}, tab = "rules", scRes = {}, scSim = null, lastState = "", opts = { scooter: "A", pack: "lfp", soc0: 0.2, ambient: 25 };
