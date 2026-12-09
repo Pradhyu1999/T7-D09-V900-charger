@@ -663,7 +663,11 @@ CR = [("C-01", "750 W rating: DCO-003/004, SN-02, key design values, DV acceptan
       ("C-20", "New sheet Fault_Management (3.J): for every Protection row how the fault is entered with and without output, monitoring, reset condition, the state after it clears, recovery class and limit; fault reaction by state; open points OP-1…OP-5. Gaps found and fixed: a fault in B4 did not hold the start (new AC-B4-11, FLT-007); D1 had no row for a supply, temperature, internal or scooter fault during the tests (new AC-D1-10 → E3, EC-E3-02 widened); P-40 recovery stated as a restart through INIT.", "SyRS, FW, CANoe", "Fault management review Dec 2026"),
       ("C-21", "New sheet CAN_Matrix (3.K) in the customer CAN-matrix format: one requirement per signal (SYS-CAN-001…082) with CAN ID, TX/RX, message, signal, scope, cycle, statement, value names and V900 use; traced to SyRS parents and States-sheet rules; checked against the DBC at build. Found: the DBC comment, CANoe model and reference model still use the 900 W variant (509H available_dc_output_power = 18); the 750 W SyRS needs 15.", "SyRS, FW, CANoe", "CAN matrix review Dec 2026"),
       ("C-22", "New sheet State_Requirements (3.L): one requirement per state (SYS-STA-001…017), state name in its own column, and in one cell the pre-condition, the actions on entry and while in the state, the next states and, on the last lines, the faults with the state each leads to; built from the States sheet and checked to cite every row. State_Overview E3 exit text aligned with AC-E3-02 (frames received after entering E3).", "SyRS, FW", "State requirement format Dec 2026"),
-      ("C-23", "State_Requirements in the agreed cell format: bold section labels, Standby for state A, every CAN signal as official CAN ID, signal name and value with the DBC value name (e.g. 0x503 ev_connector_latch_status = 1 (Latched)), no rule IDs in the text (listed in column D and checked).", "SyRS", "Review Dec 2026")]
+      ("C-23", "State_Requirements in the agreed cell format: bold section labels, Standby for state A, every CAN signal as official CAN ID, signal name and value with the DBC value name (e.g. 0x503 ev_connector_latch_status = 1 (Latched)), no rule IDs in the text (listed in column D and checked).", "SyRS", "Review Dec 2026"),
+      ("C-24", "State_Requirements split into one requirement per row (161 rows, SYS-STA-<state>-nn): one row per entry path (pre-condition and entry action together), per in-state action, per transition and per fault, each with one trigger and one response, type, from / next state, timing, source rule and test case; per-state counts checked against the States sheet.", "SyRS", "Review Dec 2026"),
+      ("C-25", "State_Requirements in the customer two-column form, System State (Entry / Action) | Summary, 155 rows. Standby and B1 in the customer wording (9 Dec 2026); differences from the States sheet to resolve: Standby entry ‘Input supply is present’ (States: self-test passed, no session to resume, else PAUSE); ‘fault management’ listed as a from-state (States: E1, E3); D4 → Standby on any 1.2 s silence (States: only at 100 % SoC or with an EV fault, else PAUSE); stop_control → Standby from all listed states (States: B1 only); 0x508 ev_incompatibility = 1 as an exit condition (it is 1 in B1 until compatibility passes); authentication from B2 (States: B2A); first frame ≤ 2 s after power-on (States: ≤ 100 ms after the self-test); connection block cleared by a power reset (States: or owner approval); no entries from SLEEP and UNAV, no Standby → SLEEP / UNAV, no non-recoverable fault → SHUTDOWN in Standby, no in-state relays-open / V_OUT ≤ 10 V action.", "SyRS", "Customer review Dec 2026"),
+      ("C-26", "State_Requirements replaced by the customer's reworked requirements for all states (9 Dec 2026), used strictly as written and bifurcated into Entry and Action rows (75 rows: Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause). Points to resolve against the States sheet: 0x508 available_dc_output_current = 15A in B2 / D2 (750 W allows 15 A only up to 50 V); D4 has no exit when the scooter is at 100 % SoC and still transmitting (States: AC-D4-09 when it goes silent, E1 otherwise); no owner / app stop into D4; fault rows go to ‘fault management’ and SHUTDOWN instead of E1 / E3; INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not defined by the customer; authentication is done in B2 (States: B2A); D1 → D2 on ‘precharge voltage 58.4’ (States: match to 0x505 battery_voltage in D2); D3 voltage control via 0x502 / 0x510; the status light is set in D3 only.", "SyRS", "Customer review Dec 2026"),
+      ("C-27", "State_Requirements re-checked word for word against the customer photos (9 Dec 2026): the ‘(when entered from X)’ tags restored on the paired entry actions (Standby × 4, B1, B3) and spacing as in the photos; no other text differs. Not in this sheet: the two ‘All’ rows (50AH DC-only capability; 508H, 509H, 510H, 50AH every 100 ms) and the LED row (0x571), which are system-wide rather than state requirements.", "SyRS", "Customer review Dec 2026")]
 table(wh, r, ["CR", "Change", "", "Affected documents", "Reason"], [(a, b, None, c, d) for a, b, c, d in CR], WH, center=(1,))
 for k in range(len(CR) + 1): wh.merge_cells(start_row=r + k, start_column=2, end_row=r + k, end_column=3)
 for k, x in enumerate(CR): wh.row_dimensions[r + 1 + k].height = est_h([(x[1], 80), (x[2], 30)])
@@ -765,7 +769,6 @@ QG = [("Requirements without a DV test", f'=COUNTIF({SR("qt")},"NO TEST")', 0),
       ("Timing chains over their limit (Timing_Budget)", '=COUNTIF(Timing_Budget!$P:$P,"OVER")', 0),
       ("Transitions citing an unknown requirement", f'=COUNTIF(Transitions!$H${R0}:$H${R0 + len(TB.TRANS) - 1},"MISSING")', 0),
       ("Protection codes without a user text", f'=COUNTIF(Protection!$T${R0}:$T${R0 + len(TB.PROT) - 1},"NO TEXT")', 0),
-      ("State requirements not citing every States-sheet row", f'=COUNTIF(State_Requirements!$G$7:$G${6 + len(TB.STATES)},"<>OK")', 0),
       ("Fault_Management rows out of step with the Protection sheet", f'=COUNTIF(Fault_Management!$Q${FMD.FM0}:$Q${FMD.FM0 + len(TB.PROT) - 1},"<>OK")', 0),
       ("Parameters citing an unknown TBC item", f'=COUNTIF(Parameters!$K${R0}:$K${R0 + len(TB.P) - 1},"NOT FOUND")', 0),
       ("Compound statements (two 'shall'): review at SRR, split or justify", f'=COUNTIF({SR("qw")},"COMPOUND")', None)]
@@ -803,7 +806,7 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
       "state-by-state behaviour, session, CAN, protection and fault handling, with values, rationale, verification, allocation and full traceability. Baseline for subsystem design, the DVP and type testing.",
       "SE-SOR-V900-001 SOR & Spec; SE-DVP-V900-001 DVP&R; SE-CAN-V900-001 Rev B CAN matrix; DBC LECCS_IS17017-31_V2_V900.dbc; SE-FMEA-V900-001 DFMEA; V900 flow and state-machine drawings; "
       "Draft IS 17017-31 Version 2; IS 17017-31:2024; IS 17017-2-7:2023",
-      [("Summary", "Live statistics by section, type, priority, method, verification status and Rev C change; 22 quality gates; chart"),
+      [("Summary", "Live statistics by section, type, priority, method, verification status and Rev C change; 21 quality gates; chart"),
        ("Intro", "1. Purpose, scope, ID scheme, attributes, verification methods, writing rules, weak-word list, design baseline, deviations D-01…D-03"),
        ("Context", "2. External and internal interfaces, subsystems, operating states, assumptions and constraints, key design values (750 W)"),
        ("Needs", "2.7 Stakeholder needs with live coverage counts"),
@@ -814,7 +817,7 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
        ("State_Checks", "3.H Transition matrix, per-state checks and 14 build-script checks of the state machine"),
        ("Timing_Budget", "3.I Timing chain of every safety reaction (detection to output) against the Draft V2 limits, with formula inputs"),
        ("Protection", f"3.D {len(TB.PROT)} protection rows: threshold, persistence, reaction, recovery, LECCS flags, code"),
-       ("State_Requirements", "3.L State requirements: one requirement per state (SYS-STA-001…017) with the pre-condition, actions, next states and faults in one cell; CAN signals as CAN ID, signal name, value"),
+       ("State_Requirements", "3.L State requirements in two columns, System State (Entry / Action) and Summary: the customer's reworked requirements for Standby, B1–B4, D1–D4 and Pause, used as written"),
        ("CAN_Matrix", "3.K CAN matrix in the customer format: requirement ID, CAN ID, message type, message, signal, scope, cycle and state (statement, values, V900 use) for every signal, traced to SyRS requirements and States-sheet rules"),
        ("Fault_Management", "3.J Fault management: for every fault the requirement ID, CAN signal, category, fault name, trigger condition and recovery condition, then the recovery class, the state after it clears and how it is entered and monitored; fault reaction by state; open points"),
        ("Error_Codes", "3.E Error / warning / information codes with app texts and user actions"),
@@ -1096,41 +1099,38 @@ wpr.conditional_formatting.add(f"T{R0}:T{LPR}", FormulaRule(formula=[f'T{R0}="NO
 wpr.freeze_panes = "D6"; wpr.auto_filter.ref = f"A5:T{LPR}"
 setup(wpr, DOC, REV, a3=True, rows="5:5")
 
-# ---------------------------------------------------------------- State requirements, single-cell form (3.L)
+# ---------------------------------------------------------------- State requirements, two-column form (3.L)
 import revc_statereq as SRQ
-from openpyxl.styles import Font as _Font
 from openpyxl.cell.rich_text import CellRichText as _CRT, TextBlock as _TB
 from openpyxl.cell.text import InlineFont as _IF
 wsr = wb.create_sheet("State_Requirements")
-WSR = [13, 20, 150, 24, 30, 14, 9, 7]
-widths(wsr, WSR); title(wsr, "3.L State requirements: one requirement per state, with the pre-condition, the actions, the next states and the faults in one cell", DOC, REV)
-note(wsr, 4, "Each cell lists, in order: PRE-CONDITION (when the EVSE enters the state), ACTION on entry and while in the state, NEXT STATE (normal transitions) and, on the last lines, FAULTS with the state each fault leads to. "
-             "Every CAN signal is written as official CAN ID, signal name, value (value name from the DBC), e.g. 0x503 ev_connector_latch_status = 1 (Latched). Standby = state A. "
-             "Column D lists the States-sheet rows each cell is built from; Check = every row of that state is listed.")
+WSR = [34, 150]
+widths(wsr, WSR); title(wsr, "3.L State requirements: entry and action requirements for every system state", DOC, REV)
+note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026), used strictly as written: one row per entry path (Entry: pre-condition and the action on entry) and per action (Action: action while in the state, next state or fault). Covers the ten states the customer defines (Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause); INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not listed here (see the States sheet). Differences from the States sheet: Changes C-26.")
+wsr.merge_cells("A4:B4"); wsr["A4"].alignment = Alignment(wrap_text=True, vertical="top"); wsr.row_dimensions[4].height = 40
 SR_H = 6
-hdr(wsr, SR_H, ["Requirement ID", "State", "Requirement (pre-condition, action, next state, faults)", "States-sheet rules", "Parent requirements (SyRS)", "Test cases", "Check", "Code"], h=32)
-SR_ROWS = SRQ.all_states()
-_ifb = _IF(rFont=F_BASE.name, sz=9, b=True); _ifn = _IF(rFont=F_BASE.name, sz=9)
-_NST = R0 + len(SC.ROWS) + len(TB.STATES) - 1
-for i, x in enumerate(SR_ROWS):
+hdr(wsr, SR_H, ["System State (Entry / Action)", "Summary"], h=24)
+import revc_custstates as CUST
+SR_ROWS = CUST.rows()
+_ifb = _IF(rFont=F_BASE.name, sz=10, b=True); _ifn = _IF(rFont=F_BASE.name, sz=10)
+FILL_SA = PatternFill("solid", fgColor="F2F2F2")
+_prev, _band = None, False
+for i, (lab, lines, st_) in enumerate(SR_ROWS):
     r = SR_H + 1 + i
-    _check_refs(x["text"], x["state"]); _check_refs(x["reqs"], x["state"])
+    plain = "\n".join((a or "") + b for a, b in lines)
+    _check_refs(plain, lab)
+    if st_ != _prev: _band = not _band; _prev = st_
     runs = []
-    for k, (lab, rest) in enumerate(x["lines"]):
-        if lab: runs.append(_TB(_ifb, lab))
-        runs.append(_TB(_ifn, rest + ("\n" if k < len(x["lines"]) - 1 else "")))
-    chk = (f'=IF(LEN(D{r})-LEN(SUBSTITUTE(D{r},",",""))+1=COUNTIFS(States!$B${R0}:$B${_NST},H{r},States!$C${R0}:$C${_NST},"<>State"),"OK","MISSING RULE")')
-    vals = [f"SYS-STA-{i + 1:03d}", x["name"], None, x["rules"], x["reqs"], x["tcs"], chk, x["state"]]
-    for j, v in enumerate(vals, 1):
-        if j == 3: continue
-        cell(wsr, r, j, v, font=F_BOLD if j in (1, 2) else F_BASE, al=WRAPC if j in (1, 7, 8) else WRAP)
-    c3 = cell(wsr, r, 3, "", font=F_BASE, al=WRAP); c3.value = _CRT(runs)
-    wsr.row_dimensions[r].height = min(409, est_h([(x["text"], WSR[2] * 1.05), (x["reqs"], WSR[4]), (x["rules"], WSR[3])], line=11.0))
+    for k, (a, b) in enumerate(lines):
+        if a: runs.append(_TB(_ifb, a))
+        runs.append(_TB(_ifn, b + ("\n" if k < len(lines) - 1 else "")))
+    c1 = cell(wsr, r, 1, lab, font=F_BOLD, al=WRAP)
+    c2 = cell(wsr, r, 2, "", font=F_BASE, al=WRAP); c2.value = _CRT(runs)
+    if _band: c1.fill = FILL_SA
+    wsr.row_dimensions[r].height = est_h([(lab, WSR[0]), (plain, WSR[1] * 1.0)])
 SR_LAST = SR_H + len(SR_ROWS)
-wsr.column_dimensions["H"].hidden = True
-OKRED(wsr, f"G{SR_H + 1}:G{SR_LAST}", f"G{SR_H + 1}")
-wsr.freeze_panes = f"C{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:G{SR_LAST}"
-setup(wsr, DOC, REV, a3=True, rows=f"{SR_H}:{SR_H}")
+wsr.freeze_panes = f"A{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:B{SR_LAST}"
+setup(wsr, DOC, REV, a3=False, rows=f"{SR_H}:{SR_H}")
 N_SR = len(SR_ROWS)
 
 # ---------------------------------------------------------------- CAN matrix (3.K), customer format

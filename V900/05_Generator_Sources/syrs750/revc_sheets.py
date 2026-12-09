@@ -254,41 +254,38 @@ wpr.conditional_formatting.add(f"T{R0}:T{LPR}", FormulaRule(formula=[f'T{R0}="NO
 wpr.freeze_panes = "D6"; wpr.auto_filter.ref = f"A5:T{LPR}"
 setup(wpr, DOC, REV, a3=True, rows="5:5")
 
-# ---------------------------------------------------------------- State requirements, single-cell form (3.L)
+# ---------------------------------------------------------------- State requirements, two-column form (3.L)
 import revc_statereq as SRQ
-from openpyxl.styles import Font as _Font
 from openpyxl.cell.rich_text import CellRichText as _CRT, TextBlock as _TB
 from openpyxl.cell.text import InlineFont as _IF
 wsr = wb.create_sheet("State_Requirements")
-WSR = [13, 20, 150, 24, 30, 14, 9, 7]
-widths(wsr, WSR); title(wsr, "3.L State requirements: one requirement per state, with the pre-condition, the actions, the next states and the faults in one cell", DOC, REV)
-note(wsr, 4, "Each cell lists, in order: PRE-CONDITION (when the EVSE enters the state), ACTION on entry and while in the state, NEXT STATE (normal transitions) and, on the last lines, FAULTS with the state each fault leads to. "
-             "Every CAN signal is written as official CAN ID, signal name, value (value name from the DBC), e.g. 0x503 ev_connector_latch_status = 1 (Latched). Standby = state A. "
-             "Column D lists the States-sheet rows each cell is built from; Check = every row of that state is listed.")
+WSR = [34, 150]
+widths(wsr, WSR); title(wsr, "3.L State requirements: entry and action requirements for every system state", DOC, REV)
+note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026), used strictly as written: one row per entry path (Entry: pre-condition and the action on entry) and per action (Action: action while in the state, next state or fault). Covers the ten states the customer defines (Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause); INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not listed here (see the States sheet). Differences from the States sheet: Changes C-26.")
+wsr.merge_cells("A4:B4"); wsr["A4"].alignment = Alignment(wrap_text=True, vertical="top"); wsr.row_dimensions[4].height = 40
 SR_H = 6
-hdr(wsr, SR_H, ["Requirement ID", "State", "Requirement (pre-condition, action, next state, faults)", "States-sheet rules", "Parent requirements (SyRS)", "Test cases", "Check", "Code"], h=32)
-SR_ROWS = SRQ.all_states()
-_ifb = _IF(rFont=F_BASE.name, sz=9, b=True); _ifn = _IF(rFont=F_BASE.name, sz=9)
-_NST = R0 + len(SC.ROWS) + len(TB.STATES) - 1
-for i, x in enumerate(SR_ROWS):
+hdr(wsr, SR_H, ["System State (Entry / Action)", "Summary"], h=24)
+import revc_custstates as CUST
+SR_ROWS = CUST.rows()
+_ifb = _IF(rFont=F_BASE.name, sz=10, b=True); _ifn = _IF(rFont=F_BASE.name, sz=10)
+FILL_SA = PatternFill("solid", fgColor="F2F2F2")
+_prev, _band = None, False
+for i, (lab, lines, st_) in enumerate(SR_ROWS):
     r = SR_H + 1 + i
-    _check_refs(x["text"], x["state"]); _check_refs(x["reqs"], x["state"])
+    plain = "\n".join((a or "") + b for a, b in lines)
+    _check_refs(plain, lab)
+    if st_ != _prev: _band = not _band; _prev = st_
     runs = []
-    for k, (lab, rest) in enumerate(x["lines"]):
-        if lab: runs.append(_TB(_ifb, lab))
-        runs.append(_TB(_ifn, rest + ("\n" if k < len(x["lines"]) - 1 else "")))
-    chk = (f'=IF(LEN(D{r})-LEN(SUBSTITUTE(D{r},",",""))+1=COUNTIFS(States!$B${R0}:$B${_NST},H{r},States!$C${R0}:$C${_NST},"<>State"),"OK","MISSING RULE")')
-    vals = [f"SYS-STA-{i + 1:03d}", x["name"], None, x["rules"], x["reqs"], x["tcs"], chk, x["state"]]
-    for j, v in enumerate(vals, 1):
-        if j == 3: continue
-        cell(wsr, r, j, v, font=F_BOLD if j in (1, 2) else F_BASE, al=WRAPC if j in (1, 7, 8) else WRAP)
-    c3 = cell(wsr, r, 3, "", font=F_BASE, al=WRAP); c3.value = _CRT(runs)
-    wsr.row_dimensions[r].height = min(409, est_h([(x["text"], WSR[2] * 1.05), (x["reqs"], WSR[4]), (x["rules"], WSR[3])], line=11.0))
+    for k, (a, b) in enumerate(lines):
+        if a: runs.append(_TB(_ifb, a))
+        runs.append(_TB(_ifn, b + ("\n" if k < len(lines) - 1 else "")))
+    c1 = cell(wsr, r, 1, lab, font=F_BOLD, al=WRAP)
+    c2 = cell(wsr, r, 2, "", font=F_BASE, al=WRAP); c2.value = _CRT(runs)
+    if _band: c1.fill = FILL_SA
+    wsr.row_dimensions[r].height = est_h([(lab, WSR[0]), (plain, WSR[1] * 1.0)])
 SR_LAST = SR_H + len(SR_ROWS)
-wsr.column_dimensions["H"].hidden = True
-OKRED(wsr, f"G{SR_H + 1}:G{SR_LAST}", f"G{SR_H + 1}")
-wsr.freeze_panes = f"C{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:G{SR_LAST}"
-setup(wsr, DOC, REV, a3=True, rows=f"{SR_H}:{SR_H}")
+wsr.freeze_panes = f"A{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:B{SR_LAST}"
+setup(wsr, DOC, REV, a3=False, rows=f"{SR_H}:{SR_H}")
 N_SR = len(SR_ROWS)
 
 # ---------------------------------------------------------------- CAN matrix (3.K), customer format

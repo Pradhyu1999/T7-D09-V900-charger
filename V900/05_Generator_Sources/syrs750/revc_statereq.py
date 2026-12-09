@@ -83,50 +83,178 @@ def _act(t):
     c = _clean(t)
     return "" if c.lower() in TRIVIAL else f": {c}"
 
-def build(state):
-    rows = [r for r in S.ROWS if r[1] == state]
-    st = next(s for s in TB.STATES if s["st"] == state)
-    ec = [r for r in rows if r[0].startswith("EC-")]
-    ac = [r for r in rows if r[0].startswith("AC-")]
-    cls = lambda r: S.CLS.get(r[0], "")
-    used, L = [], []                      # L: list of (bold label or None, text)
-    L.append(("PRE-CONDITION", f": the EVSE shall enter {state} when"))
-    for r in ec:
-        L.append((None, f"• from {sname(r[3])}: {_clean(r[4])}")); used.append(r[0])
-    L.append(("ACTION on entry", ": the EVSE shall"))
-    for k, r in enumerate(ec):
-        L.append((None, f"• {_clean(r[5])}{_tm(r[6])}" + (f" (when entered from {sname(r[3])})" if k > 0 else "")))
-    stay = [r for r in ac if r[7] == "Stay" and r[0] not in FAULT_STAY and cls(r) not in FAULT_CLASSES]
-    if stay:
-        L.append((f"ACTION while in {state}", ": the EVSE shall"))
-        for r in stay:
-            c = r[4].strip()
-            lead = "" if c.lower().startswith(("always in", "every")) else f"when {_clean(c)}: "
-            L.append((None, f"• {lead}{_clean(r[5])}{_tm(r[6])}")); used.append(r[0])
-    nxt = [r for r in ac if r[7] != "Stay" and cls(r) not in FAULT_CLASSES]
-    if nxt:
-        L.append(("NEXT STATE", ": the EVSE shall go to"))
-        for r in nxt:
-            L.append((None, f"• {sname(r[7])} when {_clean(r[4])}{_tm(r[6])}{_act(r[5])}")); used.append(r[0])
-    flt = [r for r in ac if r[0] in FAULT_STAY or cls(r) in FAULT_CLASSES]
-    L.append(("FAULTS", ": the EVSE shall"))
-    for r in flt:
-        tgt = "stay in " + state if r[7] == "Stay" else "go to " + sname(r[7])
-        tail = "; wait for the fault to clear as per Fault_Management" if r[7] == "Stay" and r[0] not in ("AC-E3-03", "AC-SHUTDOWN-02") else ""
-        act = re.sub(r";\s*wait$", "", _act(r[5])) if tail else _act(r[5])
-        L.append((None, f"• {tgt} when {_clean(r[4])}{_tm(r[6])}{act}{tail}")); used.append(r[0])
-    if state not in NR_ROW:
-        L.append((None, "• go to SHUTDOWN on a non-recoverable fault: " + (words(NR_VIA[state]) if state in NR_VIA else "within 100 ms")))
-    assert sorted(used) == sorted(r[0] for r in rows), (state, set(r[0] for r in rows) ^ set(used))
-    text = "\n".join((a or "") + b for a, b in L)
-    assert not re.search(r"(?:AC|EC)-[A-Z0-9]+-\d{2}", text), (state, text)
-    reqs = sorted({x for r in rows for x in re.findall(r"(?:SYS-)?[A-Z]{3}-\d{3}", r[8])}, key=lambda x: (x[:3], x))
-    reqs = ["SYS-" + x if not x.startswith("SYS-") else x for x in reqs]
-    if state not in NR_ROW and state not in NR_VIA: reqs.append("SYS-FLT-011")
-    tcs = sorted({x for r in rows for x in re.findall(r"TC-[A-Z]{3}-\d{2}", r[9])})
-    nm = "Standby (idle, charger transmits first)" if state == "A" else st["name"]
-    return dict(state=state, name=f"{state}\n{nm}", text=text, lines=L, rules=", ".join(r[0] for r in rows), reqs=", ".join(dict.fromkeys(reqs)), tcs=", ".join(tcs),
-                n=len(rows), hmi=st.get("hmi", ""), ocpp=st.get("ocpp", ""))
+# ------------------------------------------------------------------ one requirement per row (split form)
+VERBS = {"close", "keep", "start", "set", "hold", "transmit", "clear", "ignore", "restore", "block", "run", "load", "log", "reboot", "roll", "assemble", "notify",
+         "wait", "abort", "regulate", "allow", "reduce", "re-check", "resume", "open", "discharge", "show", "stop", "ramp", "check:", "collect", "request"}
+AS_OVR = {"EC-D4-02": "ev_supply_equipment_stop_control = 1; available_dc_output_current → 0; ramp ≥ 100 A/s; Charger_CtrlMode = 0x03 at end of charge"}
+_ROW = {r[0]: r for r in S.ROWS}
 
-def all_states():
-    return [build(s["st"]) for s in TB.STATES]
+def _expand(rid, a):
+    if rid in AS_OVR: return AS_OVR[rid]
+    m = re.match(r"As (EC-[A-Z0-9]+-\d{2})\s*;?\s*(.*)$", a.strip())
+    if m:
+        base = _ROW[m.group(1)][5].strip().rstrip(".")
+        return base + ("; " + m.group(2) if m.group(2) else "")
+    return a
+
+def _verb(a):
+    """the action as a verb phrase that follows 'shall'"""
+    a = a.strip().rstrip(".")
+    w = a.split(" ")[0].lower()
+    if w in VERBS: return a
+    if re.match(r"^(?:0x[0-9A-F]{3} |Charger_|[a-z_]+ = )", a): return "set " + a
+    if re.match(r"^(?:error|normal|emergency) shutdown", a, re.I): return "perform an " + a if a[0].lower() in "e" else "perform a " + a
+    return "apply: " + a
+
+def _cond(c):
+    return _clean(c)
+
+def _timing(t):
+    t = (t or "").strip()
+    return "" if t in ("", "—") else f" Timing: {canfmt(_norefs(t))}."
+
+def _join(xs):
+    xs = [x.strip() for x in xs.split(",")]
+    xs = [STATE_NAME.get(x, x) for x in xs]
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " or " + xs[-1]
+
+def _sentence(head, act, tm):
+    act = _verb(_clean(act)) if act and _clean(act).lower() not in TRIVIAL else ""
+    s_ = head + (f" and {act}" if act else "") + "."
+    return s_[0].upper() + s_[1:] + tm
+
+def rows_for(state):
+    rows = [r for r in S.ROWS if r[1] == state]
+    st = next(s_ for s_ in TB.STATES if s_["st"] == state)
+    nm = STATE_NAME.get(state, state)
+    cls = lambda r: S.CLS.get(r[0], "")
+    out = []
+    def add(typ, frm, nxt, text, r=None, src=None, req=None, tc=None, tm=None):
+        out.append(dict(state=state, type=typ, frm=frm, nxt=nxt, text=text, timing=(tm if tm is not None else (canfmt(_norefs(r[6])) if r and r[6] not in ("", "—") else "")),
+                        src=src or (r[0] if r else ""), reqs=req if req is not None else (", ".join("SYS-" + x if not x.startswith("SYS-") else x for x in re.findall(r"(?:SYS-)?[A-Z]{3}-\d{3}", r[8])) if r else ""),
+                        tc=tc if tc is not None else (", ".join(re.findall(r"TC-[A-Z]{3}-\d{2}", r[9])) if r else "")))
+    for r in rows:
+        if not r[0].startswith("EC-"): continue
+        frm = r[3]
+        if frm == "Power OFF": head = f"when {_cond(r[4])} (from power off), the System shall enter {nm}"
+        elif frm == "Any state": head = f"when {_cond(r[4])} in any state, the System shall enter {nm}"
+        else: head = f"when the System is in {_join(frm)} and {_cond(r[4])}, the System shall enter {nm}"
+        add("Entry", sname(frm), nm, _sentence(head, _expand(r[0], r[5]), _timing(r[6])), r)
+    for r in rows:
+        if not r[0].startswith("AC-") or r[7] != "Stay" or r[0] in FAULT_STAY or cls(r) in FAULT_CLASSES: continue
+        c = r[4].strip()
+        head = f"while in {nm}, the System shall" if c.lower().startswith(("always in", "every")) else f"while in {nm}, when {_cond(c)}, the System shall"
+        add("In state", nm, "Stay", head[0].upper() + head[1:] + " " + _verb(_clean(r[5])) + "." + _timing(r[6]), r)
+    for r in rows:
+        if not r[0].startswith("AC-") or r[7] == "Stay" or cls(r) in FAULT_CLASSES: continue
+        head = f"while in {nm}, when {_cond(r[4])}, the System shall go to {STATE_NAME.get(r[7], r[7])}"
+        add("Transition", nm, STATE_NAME.get(r[7], r[7]), _sentence(head, r[5], _timing(r[6])), r)
+    for r in rows:
+        if not (r[0].startswith("AC-") and (r[0] in FAULT_STAY or cls(r) in FAULT_CLASSES)): continue
+        if r[7] == "Stay":
+            act = _clean(r[5])
+            act = re.sub(r";\s*wait$", "", act)
+            tail = "" if r[0] in ("AC-E3-03", "AC-SHUTDOWN-02") else " and wait for the fault to clear as per Fault_Management"
+            text = f"While in {nm}, when {_cond(r[4])}, the System shall stay in {nm}, {_verb(act)}{tail}." + _timing(r[6])
+        else:
+            text = _sentence(f"while in {nm}, when {_cond(r[4])}, the System shall go to {STATE_NAME.get(r[7], r[7])}", r[5], _timing(r[6]))
+        add("Fault", nm, "Stay" if r[7] == "Stay" else STATE_NAME.get(r[7], r[7]), text, r)
+    if state not in NR_ROW:
+        if state == "D2":
+            text, tm = f"While in {nm}, when a non-recoverable fault occurs, the System shall ramp down in D4 and then go to SHUTDOWN.", "≤ 100 ms after the output is off"
+        elif state == "SLEEP":
+            text, tm = f"While in {nm}, when a non-recoverable fault occurs, the System shall wake to Standby and then go to SHUTDOWN.", "≤ 100 ms"
+        else:
+            text, tm = f"While in {nm}, when a non-recoverable fault occurs, the System shall go to SHUTDOWN.", "≤ 100 ms"
+        add("Fault", nm, "SHUTDOWN", text + f" Timing: {tm}.", src="FLT-011", req="SYS-FLT-010, SYS-FLT-011", tc="TC-STM-10", tm=tm)
+    used = [x["src"] for x in out if x["src"] != "FLT-011"]
+    assert sorted(used) == sorted(r[0] for r in rows), (state, set(r[0] for r in rows) ^ set(used))
+    for x in out:
+        assert not re.search(r"(?:AC|EC)-[A-Z0-9]+-\d{2}", x["text"]), x["text"]
+        x["feature"] = f"System State : {nm}" + ("" if state == "A" else f" ({st['name']})")
+    return out
+
+def all_rows():
+    res = []
+    for s_ in TB.STATES:
+        rs = rows_for(s_["st"])
+        for k, x in enumerate(rs, 1):
+            x["rid"] = f"SYS-STA-{s_['st']}-{k:02d}"
+        res += rs
+    return res
+
+# ------------------------------------------------------------------ two-column form: System State (Entry / Action) | Summary
+# Standby and B1 use the customer's wording (State_Requirements photos of 9 Dec 2026), only CAN-ID formatting and typos changed.
+CUSTOMER = {
+ "A": dict(
+   entry=[("Input supply is present",
+           "transmit 0x508, 0x509, 0x510, 0x50A every 100 ms and 0x584–0x587 every 1 s with the standby values (First frame ≤ 2 s after the powered on)"),
+          ("from B1, B2, B2A, B3, B4, D4, fault management: no 0x500 received for 1.2 s or 0x500 ev_charging_stop_control = 1 (After_Transition)",
+           "standby values in the next cycle; reset the session record and attempt counter (≤ 100 ms)"),
+          ("from B1, B2, PAUSE: handshake not complete 6 s after the first 0x500, or 0x508 ev_incompatibility = 1",
+           "0x508 charging_system_error = 1 (Error) for 2 s (when a value was incompatible), then the standby values; failed-attempt counter + 1; block the connection after the 3rd failed attempt"),
+          ("from B2: authentication failed or 60 s timeout",
+           "0x508 ev_authentication_status = 1 Failed for 2 s, then 0; block the connection (≤ 100 ms)"),
+          ("from B3: no latch 5 s after Success",
+           "0x508 charging_system_error = 1 (Error) for 2 s, then the standby values; failed-attempt counter + 1 (≤ 100 ms)"),
+          ("from PAUSE: resume window expired", "close the paused session")],
+   action=[("ACTION while in", "when 0x500 received but the connection is blocked (3 failed attempts or failed authentication): keep the standby values; no new attempt. The block is cleared when the EV is silent for 1.2 s or a power reset"),
+           ("NEXT STATE", "B1 when valid 0x500 (DLC 8) received and the connection not blocked (≤ 100 ms)"),
+           ("FAULTS", "stay in Standby when supply or temperature fault active and set 0x508 ev_supply_equipment_malfunction = 1 (Error) and the matching 0x50A bit; wait for the fault to clear as per Fault_Management")]),
+ "B1": dict(
+   entry=[("from Standby: first valid 500H", "start the 6 s handshake timer at the first 500H; collect 500H–503H, 505H, 580H–583H, 588H–58AH"),
+          ("from B4: permission timeout (60 s), then 503H ev_connector_latch_status = 0", "request_to_unlock_latch back to 0; one more handshake allowed for this connection (≤ 100 ms)")],
+   action=[("NEXT STATE", "B2 when no active fault, system temperature below the start threshold (80 °C) and no input supply fault (≤ 100 ms)"),
+           ("NEXT STATE", "Standby when 6 s since the first 500H without compatibility (≤ 100 ms): charging_system_error = 1 for 2 s"),
+           ("NEXT STATE", "Standby when 500H ev_charging_stop_control = 1, or No 500H received for 1.2 s (≤ 100 ms)"),
+           ("FAULTS", "stay in B1 when temperature at or above the start threshold: set over_temperature = 1 and ev_supply_equipment_malfunction = 1; hold the 6 s handshake timer; re-check every 1 s"),
+           ("FAULTS", "stay in B1 when supply fault active: keep the fault flags set; hold the 6 s handshake timer; wait for fault to clear as per Fault_Management"),
+           ("FAULTS", "go to SHUTDOWN on a non-recoverable fault: within 100 ms")]),
+}
+_HEAD = {"ACTION while in": "ACTION while in {nm}: the System shall", "NEXT STATE": "NEXT STATE: the System shall go to", "FAULTS": "FAULTS: the System shall"}
+
+def _label_lines(head, bullet):
+    lab, rest = head.split(":", 1)
+    return [(lab, ":" + rest), (None, "• " + bullet)]
+
+def two_col_rows():
+    out = []
+    for st_ in TB.STATES:
+        state = st_["st"]; nm = STATE_NAME.get(state, state)
+        a_lab = f"System State : {nm}" if state == "A" else f"System State : {state} – {st_['name']}"
+        if state in CUSTOMER:
+            cu = CUSTOMER[state]
+            for pre, act in cu["entry"]:
+                pre = canfmt(pre); act = canfmt(act)
+                pre_txt = pre if pre.startswith("from ") else pre
+                out.append((a_lab + " (Entry)", _label_lines(f"PRE-CONDITION: the System shall enter {nm} when", pre_txt) + _label_lines("ACTION on entry: the System shall", act), state))
+            for kind, txt in cu["action"]:
+                out.append((a_lab + " (Action)", _label_lines(_HEAD[kind].format(nm=nm), canfmt(txt)), state))
+            continue
+        rows = [r for r in S.ROWS if r[1] == state]
+        cls = lambda r: S.CLS.get(r[0], "")
+        for r in rows:
+            if r[0].startswith("EC-"):
+                out.append((a_lab + " (Entry)", _label_lines(f"PRE-CONDITION: the System shall enter {nm} when", f"from {sname(r[3])}: {_clean(r[4])}")
+                            + _label_lines("ACTION on entry: the System shall", f"{_clean(_expand(r[0], r[5]))}{_tm(r[6])}"), state))
+        for r in rows:
+            if r[0].startswith("AC-") and r[7] == "Stay" and r[0] not in FAULT_STAY and cls(r) not in FAULT_CLASSES:
+                c = r[4].strip()
+                lead = "" if c.lower().startswith(("always in", "every")) else f"when {_clean(c)}: "
+                out.append((a_lab + " (Action)", _label_lines(f"ACTION while in {nm}: the System shall", f"{lead}{_clean(r[5])}{_tm(r[6])}"), state))
+        for r in rows:
+            if r[0].startswith("AC-") and r[7] != "Stay" and cls(r) not in FAULT_CLASSES:
+                out.append((a_lab + " (Action)", _label_lines("NEXT STATE: the System shall go to", f"{sname(r[7])} when {_clean(r[4])}{_tm(r[6])}{_act(r[5])}"), state))
+        for r in rows:
+            if r[0].startswith("AC-") and (r[0] in FAULT_STAY or cls(r) in FAULT_CLASSES):
+                tgt = "stay in " + nm if r[7] == "Stay" else "go to " + sname(r[7])
+                tail = "; wait for the fault to clear as per Fault_Management" if r[7] == "Stay" and r[0] not in ("AC-E3-03", "AC-SHUTDOWN-02") else ""
+                act = re.sub(r";\s*wait$", "", _act(r[5])) if tail else _act(r[5])
+                out.append((a_lab + " (Action)", _label_lines("FAULTS: the System shall", f"{tgt} when {_clean(r[4])}{_tm(r[6])}{act}{tail}"), state))
+        if state not in NR_ROW:
+            out.append((a_lab + " (Action)", _label_lines("FAULTS: the System shall", "go to SHUTDOWN on a non-recoverable fault: " + (words(NR_VIA[state]) if state in NR_VIA else "within 100 ms")), state))
+    for a, lines, _ in out:
+        t = "".join(x or "" for l in lines for x in l)
+        assert not re.search(r"(?:AC|EC)-[A-Z0-9]+-\d{2}", t), t
+        assert not re.search(r"\b[0-9A-F]{3}H\b", t), t
+    return out
