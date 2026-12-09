@@ -669,7 +669,8 @@ CR = [("C-01", "750 W rating: DCO-003/004, SN-02, key design values, DV acceptan
       ("C-26", "State_Requirements replaced by the customer's reworked requirements for all states (9 Dec 2026), used strictly as written and bifurcated into Entry and Action rows (75 rows: Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause). Points to resolve against the States sheet: 0x508 available_dc_output_current = 15A in B2 / D2 (750 W allows 15 A only up to 50 V); D4 has no exit when the scooter is at 100 % SoC and still transmitting (States: AC-D4-09 when it goes silent, E1 otherwise); no owner / app stop into D4; fault rows go to ‘fault management’ and SHUTDOWN instead of E1 / E3; INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not defined by the customer; authentication is done in B2 (States: B2A); D1 → D2 on ‘precharge voltage 58.4’ (States: match to 0x505 battery_voltage in D2); D3 voltage control via 0x502 / 0x510; the status light is set in D3 only.", "SyRS", "Customer review Dec 2026"),
       ("C-27", "State_Requirements re-checked word for word against the customer photos (9 Dec 2026): the ‘(when entered from X)’ tags restored on the paired entry actions (Standby × 4, B1, B3) and spacing as in the photos; no other text differs. Not in this sheet: the two ‘All’ rows (50AH DC-only capability; 508H, 509H, 510H, 50AH every 100 ms) and the LED row (0x571), which are system-wide rather than state requirements.", "SyRS", "Customer review Dec 2026"),
       ("C-28", "State_Requirements: pre-condition (entry condition) and action in separate rows, one Entry row per pre-condition and one Action row per action on entry, action while in the state, next state and fault, in the customer's order (103 rows); the ‘(when entered from X)’ tags in the action text say which entry each action belongs to. Wording unchanged from C-27.", "SyRS", "Customer review Dec 2026"),
-      ("C-29", "State_Requirements Summary column: the labels PRE-CONDITION, ACTION on entry, ACTION while in, NEXT STATE and FAULTS removed; each row now starts ‘The System shall …’ (Entry rows: ‘The System shall enter <state> when’, next-state rows: ‘The System shall go to’). Bullet text unchanged.", "SyRS", "Customer review Dec 2026")]
+      ("C-29", "State_Requirements Summary column: the labels PRE-CONDITION, ACTION on entry, ACTION while in, NEXT STATE and FAULTS removed; each row now starts ‘The System shall …’ (Entry rows: ‘The System shall enter <state> when’, next-state rows: ‘The System shall go to’). Bullet text unchanged.", "SyRS", "Customer review Dec 2026"),
+      ("C-30", "State_Requirements corrected into one complete sentence per row (103 rows, one ‘shall’ each): missing verbs added (transmit, set, increment), conditions moved before ‘shall’ (When / While …, the System shall …), the entry each tagged action belongs to stated first, typos fixed, CAN IDs as 0x5nn throughout. Signal names aligned with the DBC: System_charging_disable → evse_charging_disable, scd_fail → short_circuit_detected, BMS_Voltage → battery_voltage, EV_Connector_Latch_Status → ev_connector_latch_status; value names added from the DBC (e.g. 0x500 ev_charging_stop_control = 0 (Before_Transition), 0x508 ev_supply_equipment_stop_control = 1 (Shutdown_Or_Stop)). Same meaning, CAN IDs and values; the customer's original wording is kept in the cell comments. Open in the customer text: D1 sends the 3rd failed short-circuit attempt to fault management in one row and to SHUTDOWN in another.", "SyRS", "Customer review Dec 2026")]
 table(wh, r, ["CR", "Change", "", "Affected documents", "Reason"], [(a, b, None, c, d) for a, b, c, d in CR], WH, center=(1,))
 for k in range(len(CR) + 1): wh.merge_cells(start_row=r + k, start_column=2, end_row=r + k, end_column=3)
 for k, x in enumerate(CR): wh.row_dimensions[r + 1 + k].height = est_h([(x[1], 80), (x[2], 30)])
@@ -819,7 +820,7 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
        ("State_Checks", "3.H Transition matrix, per-state checks and 14 build-script checks of the state machine"),
        ("Timing_Budget", "3.I Timing chain of every safety reaction (detection to output) against the Draft V2 limits, with formula inputs"),
        ("Protection", f"3.D {len(TB.PROT)} protection rows: threshold, persistence, reaction, recovery, LECCS flags, code"),
-       ("State_Requirements", "3.L State requirements in two columns, System State (Entry / Action) and Summary: the customer's reworked requirements for Standby, B1–B4, D1–D4 and Pause, used as written"),
+       ("State_Requirements", "3.L State requirements in two columns, System State (Entry / Action) and Summary: the customer's reworked requirements for Standby, B1–B4, D1–D4 and Pause, one sentence per row"),
        ("CAN_Matrix", "3.K CAN matrix in the customer format: requirement ID, CAN ID, message type, message, signal, scope, cycle and state (statement, values, V900 use) for every signal, traced to SyRS requirements and States-sheet rules"),
        ("Fault_Management", "3.J Fault management: for every fault the requirement ID, CAN signal, category, fault name, trigger condition and recovery condition, then the recovery class, the state after it clears and how it is entered and monitored; fault reaction by state; open points"),
        ("Error_Codes", "3.E Error / warning / information codes with app texts and user actions"),
@@ -1106,18 +1107,19 @@ import revc_statereq as SRQ
 from openpyxl.cell.rich_text import CellRichText as _CRT, TextBlock as _TB
 from openpyxl.cell.text import InlineFont as _IF
 wsr = wb.create_sheet("State_Requirements")
-WSR = [34, 150]
+WSR = [41, 143]
 widths(wsr, WSR); title(wsr, "3.L State requirements: entry and action requirements for every system state", DOC, REV)
-note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026), used strictly as written: one Entry row per pre-condition (entry condition) and one Action row per action (action on entry, action while in the state, next state or fault), in the customer\'s order. Covers the ten states the customer defines (Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause); INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not listed here (see the States sheet). Differences from the States sheet: Changes C-26.")
+note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026), corrected into one complete sentence per row with the same meaning, CAN IDs and values; signal and value names as in the DBC. The customer's original wording is in the comment on each Summary cell. One Entry row per pre-condition and one Action row per action, next state or fault. Covers the ten states the customer defines (Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause); INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not listed here (see the States sheet). Changes C-26 to C-30.")
 wsr.merge_cells("A4:B4"); wsr["A4"].alignment = Alignment(wrap_text=True, vertical="top"); wsr.row_dimensions[4].height = 40
 SR_H = 6
 hdr(wsr, SR_H, ["System State (Entry / Action)", "Summary"], h=24)
-import revc_custstates as CUST
-SR_ROWS = CUST.rows()
+import revc_custsent as CUSTS
+from openpyxl.comments import Comment as _CMT
+SR_ROWS = CUSTS.rows()
 _ifb = _IF(rFont=F_BASE.name, sz=10, b=True); _ifn = _IF(rFont=F_BASE.name, sz=10)
 FILL_SA = PatternFill("solid", fgColor="F2F2F2")
 _prev, _band = None, False
-for i, (lab, lines, st_) in enumerate(SR_ROWS):
+for i, (lab, lines, st_, _orig) in enumerate(SR_ROWS):
     r = SR_H + 1 + i
     plain = "\n".join((a or "") + b for a, b in lines)
     _check_refs(plain, lab)
@@ -1129,7 +1131,8 @@ for i, (lab, lines, st_) in enumerate(SR_ROWS):
     c1 = cell(wsr, r, 1, lab, font=F_BOLD, al=WRAP)
     c2 = cell(wsr, r, 2, "", font=F_BASE, al=WRAP); c2.value = _CRT(runs)
     if _band: c1.fill = FILL_SA
-    wsr.row_dimensions[r].height = est_h([(lab, WSR[0]), (plain, WSR[1] * 1.0)])
+    _cm = _CMT("Customer wording (9 Dec 2026):\n" + _orig, "SyRS"); _cm.width = 420; _cm.height = 160; c2.comment = _cm
+    wsr.row_dimensions[r].height = est_h([(lab, WSR[0]), (plain, WSR[1] * 0.88)])
 SR_LAST = SR_H + len(SR_ROWS)
 wsr.freeze_panes = f"A{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:B{SR_LAST}"
 setup(wsr, DOC, REV, a3=False, rows=f"{SR_H}:{SR_H}")
