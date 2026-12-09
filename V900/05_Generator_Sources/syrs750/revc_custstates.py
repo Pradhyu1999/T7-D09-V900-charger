@@ -129,15 +129,14 @@ def rows():
             else:
                 rest.append(r)
         for x in pres:
-            out.append((lab + " (Entry)", [("PRE-CONDITION", f": the System shall enter {nm} when"), (None, "• " + x)], nm))
+            out.append((lab + " (Entry)", [(None, f"The System shall enter {nm} when"), (None, "• " + x)], nm))
         for k, x in acts:
-            head = "ACTION on entry" if k == E else f"ACTION while in {nm}"
-            out.append((lab + " (Action)", [(head, ": the System shall"), (None, "• " + x)], nm))
+            out.append((lab + " (Action)", [(None, "The System shall"), (None, "• " + x)], nm))
         for r in rest:
             if r[0] == N:
-                out.append((lab + " (Action)", [("NEXT STATE", ": the System shall go to"), (None, "• " + r[1])], nm))
+                out.append((lab + " (Action)", [(None, "The System shall go to"), (None, "• " + r[1])], nm))
             elif r[0] == F:
-                out.append((lab + " (Action)", [("FAULTS", ": the System shall"), (None, "• " + r[1])], nm))
+                out.append((lab + " (Action)", [(None, "The System shall"), (None, "• " + r[1])], nm))
             else:
-                out.append((lab + " (Action)", [("FAULTS", r[1][len("FAULTS"):])], nm))
+                out.append((lab + " (Action)", [(None, "The System shall" + r[1][len("FAULTS: the System shall"):])], nm))
     return out
