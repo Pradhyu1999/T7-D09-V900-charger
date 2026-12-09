@@ -91,7 +91,7 @@ STATES = [
  dict(st="E3", name="Error (recoverable)", alias="Fault State: E2 recoverable (state drawing); CAN matrix 'E3'", entry="Error or emergency shutdown with a recoverable cause",
       act="Output off; fault flags held; event logged; recovery counter + 1; wait for the reset condition", out="Off; Charger_OpReq = 0x02",
       s508="charging_system_error = 1 (charger / output) or ev_supply_equipment_malfunction = 1 (supply / internal); ev_supply_equipment_stop_control = 1; status = 0; ready = 0; evse_charging_disable = 1", s509="Matching 50AH fault bit; safe_to_unlatch_connector = 1 once I < 1 A and V ≤ 60 V",
-      evfr="Any", hmi="Fault", exit="Cause cleared, 500H present, latch = 1, recoveries < 3 → B4 (charging_system_error → 0); scooter silent 1.2 s → A (or PAUSE after E304, SES-010); non-recoverable → SHUTDOWN",
+      evfr="Any", hmi="Fault", exit="Cause cleared, a 500H and a 503H with latch = 1 received after entering E3, recoveries < 3 → B4 (charging_system_error → 0); scooter silent 1.2 s → A (or PAUSE after E304, SES-010); non-recoverable → SHUTDOWN",
       tmo="3rd recovery in a session: stay in E3 until the scooter leaves", flt="—", ocpp="Faulted", req="STM-030, CHG-020, SES-009, FLT-001 – FLT-009"),
  dict(st="SHUTDOWN", name="Shutdown (non-recoverable)", alias="Shutdown State; Fault State: E3 non-recoverable (state drawing); CAN matrix 'failed'", entry="Non-recoverable fault from any state (≤ 100 ms); self-test failure; Charger_OpReq = 0x03",
       act="Output off; power module shut down; keep transmitting; app alert; event and CAN trace stored", out="Off; Charger_OpReq = 0x03",

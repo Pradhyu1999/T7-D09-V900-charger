@@ -661,7 +661,8 @@ CR = [("C-01", "750 W rating: DCO-003/004, SN-02, key design values, DV acceptan
       ("C-18", "Findings from building the reference simulator: failed attempts counted once (EC-B1-01); recoveries counted on E3 → B4 (EC-E3-01, EC-B4-02); EC-A-03 also entered from B2A and PAUSE; D2 limit when the scooter never closes its contactor (AC-D2-03); scooter stops ramp at 200 A/s (STM-026); weld pre-check in D1 (AC-D1-09, PRT-010, P-23); IR-01: VIN after every CAN start. New column 'Enters via' and checks SC-15, SC-16; D4 decides E1 vs PAUSE on a 500H within the last 200 ms (AC-D4-05, key-ON race); available_dc_output_current restored on entry to D2 (EC-D2-01); weld pre-check compares with the test voltage after 250 ms (AC-D1-09). 17 executable scenarios in the reference simulator.", "SyRS, FW, scooter OEM", "Reference simulator Dec 2026"),
       ("C-19", "Ramp-down to idle check (reference simulator, 12 stop cases): D4 had no exit when the scooter stops and then goes silent with battery_soc = 100 % or an EV fault (key ON at the end of the CV taper), so the charger stayed in D4. New AC-D4-09 → A (EC-A-02 now also entered from D4) and transition T-45. AC-E3-02 / EC-B4-02: recovery needs a 500H and a 503H (latch = 1) received after entering E3; before, the last frames from before a pull-out under load (E308) counted and the charger went E3 → B4 → D1 on a connector that had been pulled out. All other stop cases reach idle: user / button stop and full charge via E1, key ON below 100 % via PAUSE (resume window), faults via E3.", "SyRS, FW, CANoe", "Reference simulator Dec 2026"),
       ("C-20", "New sheet Fault_Management (3.J): for every Protection row how the fault is entered with and without output, monitoring, reset condition, the state after it clears, recovery class and limit; fault reaction by state; open points OP-1…OP-5. Gaps found and fixed: a fault in B4 did not hold the start (new AC-B4-11, FLT-007); D1 had no row for a supply, temperature, internal or scooter fault during the tests (new AC-D1-10 → E3, EC-E3-02 widened); P-40 recovery stated as a restart through INIT.", "SyRS, FW, CANoe", "Fault management review Dec 2026"),
-      ("C-21", "New sheet CAN_Matrix (3.K) in the customer CAN-matrix format: one requirement per signal (SYS-CAN-001…082) with CAN ID, TX/RX, message, signal, scope, cycle, statement, value names and V900 use; traced to SyRS parents and States-sheet rules; checked against the DBC at build. Found: the DBC comment, CANoe model and reference model still use the 900 W variant (509H available_dc_output_power = 18); the 750 W SyRS needs 15.", "SyRS, FW, CANoe", "CAN matrix review Dec 2026")]
+      ("C-21", "New sheet CAN_Matrix (3.K) in the customer CAN-matrix format: one requirement per signal (SYS-CAN-001…082) with CAN ID, TX/RX, message, signal, scope, cycle, statement, value names and V900 use; traced to SyRS parents and States-sheet rules; checked against the DBC at build. Found: the DBC comment, CANoe model and reference model still use the 900 W variant (509H available_dc_output_power = 18); the 750 W SyRS needs 15.", "SyRS, FW, CANoe", "CAN matrix review Dec 2026"),
+      ("C-22", "New sheet State_Requirements (3.L): one requirement per state (SYS-STA-001…017), state name in its own column, and in one cell the pre-condition, the actions on entry and while in the state, the next states and, on the last lines, the faults with the state each leads to; built from the States sheet and checked to cite every row. State_Overview E3 exit text aligned with AC-E3-02 (frames received after entering E3).", "SyRS, FW", "State requirement format Dec 2026")]
 table(wh, r, ["CR", "Change", "", "Affected documents", "Reason"], [(a, b, None, c, d) for a, b, c, d in CR], WH, center=(1,))
 for k in range(len(CR) + 1): wh.merge_cells(start_row=r + k, start_column=2, end_row=r + k, end_column=3)
 for k, x in enumerate(CR): wh.row_dimensions[r + 1 + k].height = est_h([(x[1], 80), (x[2], 30)])
@@ -763,6 +764,7 @@ QG = [("Requirements without a DV test", f'=COUNTIF({SR("qt")},"NO TEST")', 0),
       ("Timing chains over their limit (Timing_Budget)", '=COUNTIF(Timing_Budget!$P:$P,"OVER")', 0),
       ("Transitions citing an unknown requirement", f'=COUNTIF(Transitions!$H${R0}:$H${R0 + len(TB.TRANS) - 1},"MISSING")', 0),
       ("Protection codes without a user text", f'=COUNTIF(Protection!$T${R0}:$T${R0 + len(TB.PROT) - 1},"NO TEXT")', 0),
+      ("State requirements not citing every States-sheet row", f'=COUNTIF(State_Requirements!$F$7:$F${6 + len(TB.STATES)},"<>OK")', 0),
       ("Fault_Management rows out of step with the Protection sheet", f'=COUNTIF(Fault_Management!$Q${FMD.FM0}:$Q${FMD.FM0 + len(TB.PROT) - 1},"<>OK")', 0),
       ("Parameters citing an unknown TBC item", f'=COUNTIF(Parameters!$K${R0}:$K${R0 + len(TB.P) - 1},"NOT FOUND")', 0),
       ("Compound statements (two 'shall'): review at SRR, split or justify", f'=COUNTIF({SR("qw")},"COMPOUND")', None)]
@@ -800,7 +802,7 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
       "state-by-state behaviour, session, CAN, protection and fault handling, with values, rationale, verification, allocation and full traceability. Baseline for subsystem design, the DVP and type testing.",
       "SE-SOR-V900-001 SOR & Spec; SE-DVP-V900-001 DVP&R; SE-CAN-V900-001 Rev B CAN matrix; DBC LECCS_IS17017-31_V2_V900.dbc; SE-FMEA-V900-001 DFMEA; V900 flow and state-machine drawings; "
       "Draft IS 17017-31 Version 2; IS 17017-31:2024; IS 17017-2-7:2023",
-      [("Summary", "Live statistics by section, type, priority, method, verification status and Rev C change; 21 quality gates; chart"),
+      [("Summary", "Live statistics by section, type, priority, method, verification status and Rev C change; 22 quality gates; chart"),
        ("Intro", "1. Purpose, scope, ID scheme, attributes, verification methods, writing rules, weak-word list, design baseline, deviations D-01…D-03"),
        ("Context", "2. External and internal interfaces, subsystems, operating states, assumptions and constraints, key design values (750 W)"),
        ("Needs", "2.7 Stakeholder needs with live coverage counts"),
@@ -811,6 +813,7 @@ cover(wcv, "System Requirements Specification (SyRS)", DOC,
        ("State_Checks", "3.H Transition matrix, per-state checks and 14 build-script checks of the state machine"),
        ("Timing_Budget", "3.I Timing chain of every safety reaction (detection to output) against the Draft V2 limits, with formula inputs"),
        ("Protection", f"3.D {len(TB.PROT)} protection rows: threshold, persistence, reaction, recovery, LECCS flags, code"),
+       ("State_Requirements", "3.L State requirements: one requirement per state (SYS-STA-001…017) with the pre-condition, actions, next states and faults in one cell; cites every States-sheet row"),
        ("CAN_Matrix", "3.K CAN matrix in the customer format: requirement ID, CAN ID, message type, message, signal, scope, cycle and state (statement, values, V900 use) for every signal, traced to SyRS requirements and States-sheet rules"),
        ("Fault_Management", "3.J Fault management: for every fault the requirement ID, CAN signal, category, fault name, trigger condition and recovery condition, then the recovery class, the state after it clears and how it is entered and monitored; fault reaction by state; open points"),
        ("Error_Codes", "3.E Error / warning / information codes with app texts and user actions"),
@@ -1092,6 +1095,34 @@ wpr.conditional_formatting.add(f"T{R0}:T{LPR}", FormulaRule(formula=[f'T{R0}="NO
 wpr.freeze_panes = "D6"; wpr.auto_filter.ref = f"A5:T{LPR}"
 setup(wpr, DOC, REV, a3=True, rows="5:5")
 
+# ---------------------------------------------------------------- State requirements, single-cell form (3.L)
+import revc_statereq as SRQ
+from openpyxl.styles import Font as _Font
+wsr = wb.create_sheet("State_Requirements")
+WSR = [13, 20, 150, 30, 14, 9, 7]
+widths(wsr, WSR); title(wsr, "3.L State requirements: one requirement per state, with the pre-condition, the actions, the next states and the faults in one cell", DOC, REV)
+note(wsr, 4, "Each cell lists, in order: PRE-CONDITION (when the EVSE enters the state), ACTION on entry and while in the state, NEXT STATE (normal transitions) and, on the last lines, FAULTS with the state each fault leads to. "
+             "Every entry condition [EC-…] and action condition [AC-…] of the States sheet is cited once in brackets; Check = the cell cites every States-sheet row of that state. Timings in brackets; signal names as in the DBC.")
+SR_H = 6
+hdr(wsr, SR_H, ["Requirement ID", "State", "Requirement (pre-condition, action, next state, faults)", "Parent requirements (SyRS)", "Test cases", "Check", "Code"], h=32)
+SR_ROWS = SRQ.all_states()
+F_SR = _Font(name=F_BASE.name, size=9)
+for i, x in enumerate(SR_ROWS):
+    r = SR_H + 1 + i
+    _check_refs(x["text"], x["state"]); _check_refs(x["reqs"], x["state"])
+    chk = (f'=IF((LEN(C{r})-LEN(SUBSTITUTE(C{r},"[EC-","")))/4+(LEN(C{r})-LEN(SUBSTITUTE(C{r},"[AC-","")))/4'
+           f'=COUNTIFS(States!$B${R0}:$B${R0 + len(SC.ROWS) + len(TB.STATES) - 1},G{r},States!$C${R0}:$C${R0 + len(SC.ROWS) + len(TB.STATES) - 1},"<>State"),"OK","MISSING RULE")')
+    vals = [f"SYS-STA-{i + 1:03d}", x["name"], x["text"], x["reqs"], x["tcs"], chk, x["state"]]
+    for j, v in enumerate(vals, 1):
+        c_ = cell(wsr, r, j, v, font=F_BOLD if j in (1, 2) else (F_SR if j == 3 else F_BASE), al=WRAPC if j in (1, 6, 7) else WRAP)
+    wsr.row_dimensions[r].height = min(409, est_h([(x["text"], WSR[2] * 1.05), (x["reqs"], WSR[3])], line=11.0))
+SR_LAST = SR_H + len(SR_ROWS)
+wsr.column_dimensions["G"].hidden = True
+OKRED(wsr, f"F{SR_H + 1}:F{SR_LAST}", f"F{SR_H + 1}")
+wsr.freeze_panes = f"C{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:F{SR_LAST}"
+setup(wsr, DOC, REV, a3=True, rows=f"{SR_H}:{SR_H}")
+N_SR = len(SR_ROWS)
+
 # ---------------------------------------------------------------- CAN matrix (3.K), customer format
 import os
 import revc_canmatrix as CANM
@@ -1244,9 +1275,9 @@ note(whm, r + 2, "Fault blink groups follow the first digit of the code (Error_C
 setup(whm, DOC, REV, land=True)
 N_STA, N_TRA, N_PRO, N_PAR, N_ERR = len(TB.STATES), len(TB.TRANS), len(TB.PROT), len(TB.P), len(codes)
 
-order = ["Cover", "Summary", "Intro", "Context", "Needs", "SyRS", "States", "State_Overview", "Transitions", "State_Checks", "Protection", "CAN_Matrix", "Fault_Management", "Timing_Budget", "Error_Codes", "Parameters", "HMI", "SSR", "VCRM", "Allocation", "RTM", "Safety", "DV_Tests", "TCS", "TBC", "Standards", "Glossary", "Changes"]
+order = ["Cover", "Summary", "Intro", "Context", "Needs", "SyRS", "State_Requirements", "States", "State_Overview", "Transitions", "State_Checks", "Protection", "CAN_Matrix", "Fault_Management", "Timing_Budget", "Error_Codes", "Parameters", "HMI", "SSR", "VCRM", "Allocation", "RTM", "Safety", "DV_Tests", "TCS", "TBC", "Standards", "Glossary", "Changes"]
 wb._sheets = [wb[n] for n in order]
-for n in order: wb[n].sheet_properties.tabColor = {"Summary": "2F5597", "SyRS": "C00000", "Cover": NAVY, "States": "C55A11", "State_Overview": "C55A11", "Transitions": "C55A11", "State_Checks": "C55A11", "Timing_Budget": "C55A11", "Protection": "C55A11", "CAN_Matrix": "2F5597", "Fault_Management": "C55A11", "Error_Codes": "C55A11", "Parameters": "C55A11", "HMI": "C55A11"}.get(n, "8EA9DB")
+for n in order: wb[n].sheet_properties.tabColor = {"Summary": "2F5597", "SyRS": "C00000", "State_Requirements": "C55A11", "Cover": NAVY, "States": "C55A11", "State_Overview": "C55A11", "Transitions": "C55A11", "State_Checks": "C55A11", "Timing_Budget": "C55A11", "Protection": "C55A11", "CAN_Matrix": "2F5597", "Fault_Management": "C55A11", "Error_Codes": "C55A11", "Parameters": "C55A11", "HMI": "C55A11"}.get(n, "8EA9DB")
 wb.active = 1
 wb.save(OUT)
 print("saved", OUT, "SYS", N_SYS, "SSR", N_SSR, "tests", N_T, "TBC items", N_TBC, "states", N_STA, "transitions", N_TRA, "protection", N_PRO, "parameters", N_PAR, "codes", N_ERR)
