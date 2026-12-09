@@ -261,13 +261,15 @@ from openpyxl.cell.text import InlineFont as _IF
 wsr = wb.create_sheet("State_Requirements")
 WSR = [41, 143]
 widths(wsr, WSR); title(wsr, "3.L State requirements: entry and action requirements for every system state", DOC, REV)
-note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026), corrected into one complete sentence per row with the same meaning, CAN IDs and values; signal and value names as in the DBC. The customer's original wording is in the comment on each Summary cell. One Entry row per pre-condition and one Action row per action, next state or fault. Covers the ten states the customer defines (Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause); INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not listed here (see the States sheet). Changes C-26 to C-30.")
+note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026) as one complete sentence per row, with Fault Management and SHUTDOWN as states. Every transition is written once in the source state (exit) and once in the target state (entry) with the same condition, and each state with more than one exit has a priority row, so the System is in exactly one state (checked when the workbook is built). The comment on each Summary cell gives the customer's wording and the reason for any change. Values from the Parameters sheet (PAR-nnn). Changes C-26 to C-31.")
 wsr.merge_cells("A4:B4"); wsr["A4"].alignment = Alignment(wrap_text=True, vertical="top"); wsr.row_dimensions[4].height = 40
 SR_H = 6
 hdr(wsr, SR_H, ["System State (Entry / Action)", "Summary"], h=24)
 import revc_custsent as CUSTS
 from openpyxl.comments import Comment as _CMT
 SR_ROWS = CUSTS.rows()
+_ex, _en = CUSTS.transitions(); assert _ex == _en, ('one-sided transitions', sorted(_ex ^ _en))
+assert all(r[1][0][1].count('shall') == 1 for r in SR_ROWS), 'State_Requirements row without exactly one shall'
 _ifb = _IF(rFont=F_BASE.name, sz=10, b=True); _ifn = _IF(rFont=F_BASE.name, sz=10)
 FILL_SA = PatternFill("solid", fgColor="F2F2F2")
 _prev, _band = None, False
@@ -283,7 +285,7 @@ for i, (lab, lines, st_, _orig) in enumerate(SR_ROWS):
     c1 = cell(wsr, r, 1, lab, font=F_BOLD, al=WRAP)
     c2 = cell(wsr, r, 2, "", font=F_BASE, al=WRAP); c2.value = _CRT(runs)
     if _band: c1.fill = FILL_SA
-    _cm = _CMT("Customer wording (9 Dec 2026):\n" + _orig, "SyRS"); _cm.width = 420; _cm.height = 160; c2.comment = _cm
+    _cm = _CMT(_orig, "SyRS"); _cm.width = 420; _cm.height = 160; c2.comment = _cm
     wsr.row_dimensions[r].height = est_h([(lab, WSR[0]), (plain, WSR[1] * 0.88)])
 SR_LAST = SR_H + len(SR_ROWS)
 wsr.freeze_panes = f"A{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:B{SR_LAST}"
