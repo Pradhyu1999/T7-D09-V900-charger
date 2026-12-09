@@ -257,28 +257,37 @@ setup(wpr, DOC, REV, a3=True, rows="5:5")
 # ---------------------------------------------------------------- State requirements, single-cell form (3.L)
 import revc_statereq as SRQ
 from openpyxl.styles import Font as _Font
+from openpyxl.cell.rich_text import CellRichText as _CRT, TextBlock as _TB
+from openpyxl.cell.text import InlineFont as _IF
 wsr = wb.create_sheet("State_Requirements")
-WSR = [13, 20, 150, 30, 14, 9, 7]
+WSR = [13, 20, 150, 24, 30, 14, 9, 7]
 widths(wsr, WSR); title(wsr, "3.L State requirements: one requirement per state, with the pre-condition, the actions, the next states and the faults in one cell", DOC, REV)
 note(wsr, 4, "Each cell lists, in order: PRE-CONDITION (when the EVSE enters the state), ACTION on entry and while in the state, NEXT STATE (normal transitions) and, on the last lines, FAULTS with the state each fault leads to. "
-             "Every entry condition [EC-…] and action condition [AC-…] of the States sheet is cited once in brackets; Check = the cell cites every States-sheet row of that state. Timings in brackets; signal names as in the DBC.")
+             "Every CAN signal is written as official CAN ID, signal name, value (value name from the DBC), e.g. 0x503 ev_connector_latch_status = 1 (Latched). Standby = state A. "
+             "Column D lists the States-sheet rows each cell is built from; Check = every row of that state is listed.")
 SR_H = 6
-hdr(wsr, SR_H, ["Requirement ID", "State", "Requirement (pre-condition, action, next state, faults)", "Parent requirements (SyRS)", "Test cases", "Check", "Code"], h=32)
+hdr(wsr, SR_H, ["Requirement ID", "State", "Requirement (pre-condition, action, next state, faults)", "States-sheet rules", "Parent requirements (SyRS)", "Test cases", "Check", "Code"], h=32)
 SR_ROWS = SRQ.all_states()
-F_SR = _Font(name=F_BASE.name, size=9)
+_ifb = _IF(rFont=F_BASE.name, sz=9, b=True); _ifn = _IF(rFont=F_BASE.name, sz=9)
+_NST = R0 + len(SC.ROWS) + len(TB.STATES) - 1
 for i, x in enumerate(SR_ROWS):
     r = SR_H + 1 + i
     _check_refs(x["text"], x["state"]); _check_refs(x["reqs"], x["state"])
-    chk = (f'=IF((LEN(C{r})-LEN(SUBSTITUTE(C{r},"[EC-","")))/4+(LEN(C{r})-LEN(SUBSTITUTE(C{r},"[AC-","")))/4'
-           f'=COUNTIFS(States!$B${R0}:$B${R0 + len(SC.ROWS) + len(TB.STATES) - 1},G{r},States!$C${R0}:$C${R0 + len(SC.ROWS) + len(TB.STATES) - 1},"<>State"),"OK","MISSING RULE")')
-    vals = [f"SYS-STA-{i + 1:03d}", x["name"], x["text"], x["reqs"], x["tcs"], chk, x["state"]]
+    runs = []
+    for k, (lab, rest) in enumerate(x["lines"]):
+        if lab: runs.append(_TB(_ifb, lab))
+        runs.append(_TB(_ifn, rest + ("\n" if k < len(x["lines"]) - 1 else "")))
+    chk = (f'=IF(LEN(D{r})-LEN(SUBSTITUTE(D{r},",",""))+1=COUNTIFS(States!$B${R0}:$B${_NST},H{r},States!$C${R0}:$C${_NST},"<>State"),"OK","MISSING RULE")')
+    vals = [f"SYS-STA-{i + 1:03d}", x["name"], None, x["rules"], x["reqs"], x["tcs"], chk, x["state"]]
     for j, v in enumerate(vals, 1):
-        c_ = cell(wsr, r, j, v, font=F_BOLD if j in (1, 2) else (F_SR if j == 3 else F_BASE), al=WRAPC if j in (1, 6, 7) else WRAP)
-    wsr.row_dimensions[r].height = min(409, est_h([(x["text"], WSR[2] * 1.05), (x["reqs"], WSR[3])], line=11.0))
+        if j == 3: continue
+        cell(wsr, r, j, v, font=F_BOLD if j in (1, 2) else F_BASE, al=WRAPC if j in (1, 7, 8) else WRAP)
+    c3 = cell(wsr, r, 3, "", font=F_BASE, al=WRAP); c3.value = _CRT(runs)
+    wsr.row_dimensions[r].height = min(409, est_h([(x["text"], WSR[2] * 1.05), (x["reqs"], WSR[4]), (x["rules"], WSR[3])], line=11.0))
 SR_LAST = SR_H + len(SR_ROWS)
-wsr.column_dimensions["G"].hidden = True
-OKRED(wsr, f"F{SR_H + 1}:F{SR_LAST}", f"F{SR_H + 1}")
-wsr.freeze_panes = f"C{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:F{SR_LAST}"
+wsr.column_dimensions["H"].hidden = True
+OKRED(wsr, f"G{SR_H + 1}:G{SR_LAST}", f"G{SR_H + 1}")
+wsr.freeze_panes = f"C{SR_H + 1}"; wsr.auto_filter.ref = f"A{SR_H}:G{SR_LAST}"
 setup(wsr, DOC, REV, a3=True, rows=f"{SR_H}:{SR_H}")
 N_SR = len(SR_ROWS)
 
