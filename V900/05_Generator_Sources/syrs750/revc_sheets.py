@@ -261,7 +261,7 @@ from openpyxl.cell.text import InlineFont as _IF
 wsr = wb.create_sheet("State_Requirements")
 WSR = [41, 143]
 widths(wsr, WSR); title(wsr, "3.L State requirements: entry and action requirements for every system state", DOC, REV)
-note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026) as one complete sentence per row, each starting 'The System shall', then the action, then the condition (when, while, until, on entering), with Fault Management and SHUTDOWN as states. Every transition is written once in the source state (exit) and once in the target state (entry) with the same condition, and each state with more than one exit has a priority row, so the System is in exactly one state (checked when the workbook is built). The comment on each Summary cell gives the customer's wording and the reason for any change. Values from the Parameters sheet (PAR-nnn). Changes C-26 to C-32.")
+note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026) as one complete sentence per row, each starting 'The System shall', then the action, then the condition (when, while, until, on entering), with Fault Management and SHUTDOWN as states. Every transition is written once in the source state (exit) and once in the target state (entry) with the same condition, and each state with more than one exit has a priority row, so the System is in exactly one state (checked when the workbook is built). The comment on each Summary cell gives the customer's wording and the reason for any change. Values from the Parameters sheet (PAR-nnn). Every condition with a CAN signal is written as CAN ID, signal and value. Changes C-26 to C-34.")
 wsr.merge_cells("A4:B4"); wsr["A4"].alignment = Alignment(wrap_text=True, vertical="top"); wsr.row_dimensions[4].height = 40
 SR_H = 6
 hdr(wsr, SR_H, ["System State (Entry / Action)", "Summary"], h=24)
@@ -271,6 +271,13 @@ SR_ROWS = CUSTS.rows()
 _ex, _en = CUSTS.transitions(); assert _ex == _en, ('one-sided transitions', sorted(_ex ^ _en))
 assert all(r[1][0][1].count('shall') == 1 for r in SR_ROWS), 'State_Requirements row without exactly one shall'
 assert all(r[1][0][1].startswith('The System shall ') for r in SR_ROWS), 'State_Requirements row not starting with The System shall'
+_SIGV = set()
+import revc_canmatrix as _CANM0
+for _m in _CANM0.CANSPEC.MESSAGES:
+    for _s in _m['signals']: _SIGV.add(_s['name']); _SIGV |= set((_s.get('values') or {}).values())
+if _SIGV:
+    _bad = {w for r in SR_ROWS for w in re.findall(r"\b[A-Za-z]+(?:_[A-Za-z0-9]+)+\b", r[1][0][1])} - _SIGV - {'Fault_Management', 'CAN_Matrix', 'LED_color', 'LED_Pattern', 'LED_Rate'}
+    assert not _bad, ('State_Requirements names not in the DBC', sorted(_bad))
 _ifb = _IF(rFont=F_BASE.name, sz=10, b=True); _ifn = _IF(rFont=F_BASE.name, sz=10)
 FILL_SA = PatternFill("solid", fgColor="F2F2F2")
 _prev, _band = None, False

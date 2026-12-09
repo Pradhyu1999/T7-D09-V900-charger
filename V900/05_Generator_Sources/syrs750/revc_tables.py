@@ -6,7 +6,7 @@ state-machine drawings (Figs, SE-CAN-V900-001 Rev B State_Values)."""
 STD508 = ("charging_system_error = 0; ev_supply_equipment_malfunction = 0 (1 while a supply / temperature fault is active); ev_incompatibility = 1; "
           "wait_for_authentication = 1; ev_authentication_status = 0 Pending; ev_supply_equipment_stop_control = 0; ev_supply_equipment_status = 0; "
           "ev_supply_equipment_ready = 0; evse_charging_disable = 1; request_to_unlock_latch = 0; rated_dc_output_voltage = 120.0 V; "
-          "available_dc_output_current = 20.0 A; confirmed_dc_output_voltage_limit = Not_Available")
+          "available_dc_output_current = 15.0 A; confirmed_dc_output_voltage_limit = Not_Available")
 STD509 = ("509H: control_protocol_number = 1; available_dc_output_power = 15 (750 W); dc_output_voltage = 0; dc_output_current = 0; remaining_charging_time = Not_Available. "
           "510H: se_voltage_control_option = 0. 50AH: ac_charging_capability = 0; dc_charging_capability = 1; charging_mode = 0 (DC); safe_to_unlatch_connector = 1; fault bits of active faults")
 

@@ -34,7 +34,7 @@ V900 = {  # signal (or 'id:signal' where the name repeats) -> V900 value / use
  "0x508:digital_communication_toggle": "Always 0 (COM-016)",
  "request_to_unlock_latch": "0; 1 only after the 60 s permission timeout in B4 (I604)",
  "rated_dc_output_voltage": "Fixed 120.0 V",
- "available_dc_output_current": "20.0 A in standby; min(20 A, 750 W ÷ battery_voltage) from B2; lower when derating, at most one change per 20 s; 0 in D4",
+ "available_dc_output_current": "15.0 A in standby (customer, 9 Dec 2026); min(20 A, 750 W ÷ battery_voltage) from B2; lower when derating, at most one change per 20 s; 0 in D4",
  "confirmed_dc_output_voltage_limit": "Not_Available until the compatibility check passes, then the scooter's dc_output_voltage_limit_parameter",
  # 509H
  "0x509:control_protocol_number": "Fixed 1 (Version_2)",
