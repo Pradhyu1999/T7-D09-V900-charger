@@ -261,7 +261,7 @@ from openpyxl.cell.text import InlineFont as _IF
 wsr = wb.create_sheet("State_Requirements")
 WSR = [34, 150]
 widths(wsr, WSR); title(wsr, "3.L State requirements: entry and action requirements for every system state", DOC, REV)
-note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026), used strictly as written: one row per entry path (Entry: pre-condition and the action on entry) and per action (Action: action while in the state, next state or fault). Covers the ten states the customer defines (Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause); INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not listed here (see the States sheet). Differences from the States sheet: Changes C-26.")
+note(wsr, 4, "The customer's reworked state requirements (9 Dec 2026), used strictly as written: one Entry row per pre-condition (entry condition) and one Action row per action (action on entry, action while in the state, next state or fault), in the customer\'s order. Covers the ten states the customer defines (Standby, B1, B2, B3, B4, D1, D2, D3, D4, Pause); INIT, SLEEP, UNAV, B2A, E1, E3 and SHUTDOWN are not listed here (see the States sheet). Differences from the States sheet: Changes C-26.")
 wsr.merge_cells("A4:B4"); wsr["A4"].alignment = Alignment(wrap_text=True, vertical="top"); wsr.row_dimensions[4].height = 40
 SR_H = 6
 hdr(wsr, SR_H, ["System State (Entry / Action)", "Summary"], h=24)

@@ -93,9 +93,9 @@ STATES = [
    (F, "go to D4 when non-recoverable fault (≤ 100 ms): emergency or error shutdown then SHUTDOWN follows from D4")]),
  dict(label="System State : Charging (D4)", name="D4", rows=[
    (E, ["from D2, D3: EV stop: 0x500 ev_charging_stop_control = 1 (After_Transition) or 0x500 ev_charging_enabled = 0 (Disabled)", "from D2, D3: fault management"],
-       ["transmit 0x508 ev_supply_equipment_stop_control = 1 ; 0x508 available_dc_output_current = 0; ramp down current 200 A/s",
-        "transmit  when output voltage and current = 0 then tranmit 0x50A safe_to_unlatch_connector = 1 (Safe_To_Unlatch)"]),
+       ["transmit 0x508 ev_supply_equipment_stop_control = 1 ; 0x508 available_dc_output_current = 0; ramp down current 200 A/s"]),
    (W, "when output current < 1 A at 60v then transmit 0x508 ev_supply_equipment_status = 0 (Standby); 0x508 ev_supply_equipment_ready = 0 (Not_Ready)"),
+   (E, [], ["transmit  when output voltage and current = 0 then tranmit 0x50A safe_to_unlatch_connector = 1 (Safe_To_Unlatch)"]),
    (N, "PAUSE when output off after a EV stop, 0x501 battery_soc < 100 %, no EV fault (≤ 100 ms): keep the session"),
    (N, "Standby when output off after a EV stop, then no 0x500 received for 1.2 s, and 0x501 battery_soc = 100 % or an EV fault reported, close the session record and standby values in the next cycle"),
    (F, "go to Fault Mangement when output off after a recoverable fault: hold the fault flags"),
@@ -114,18 +114,27 @@ STATES = [
 ]
 
 def rows():
-    """(column A text, [(bold label or None, text)], state name)"""
+    """(column A text, [(bold label or None, text)], state name).
+    Entry rows: one per pre-condition (entry condition). Action rows: one per action on entry, action while in the state,
+    next state and fault, in the order of the customer's text."""
     out = []
     for st in STATES:
         nm, lab = st["name"], st["label"]
+        pres, acts, rest = [], [], []
         for r in st["rows"]:
             if r[0] == E:
-                lines = [("PRE-CONDITION", f": the System shall enter {nm} when")] + [(None, "• " + x) for x in r[1]]
-                lines += [("ACTION on entry", ": the System shall")] + [(None, "• " + x) for x in r[2]]
-                out.append((lab + " (Entry)", lines, nm))
+                pres += r[1]; acts += [(E, a) for a in r[2]]
             elif r[0] == W:
-                out.append((lab + " (Action)", [(f"ACTION while in {nm}", ": the System shall"), (None, "• " + r[1])], nm))
-            elif r[0] == N:
+                acts.append((W, r[1]))
+            else:
+                rest.append(r)
+        for x in pres:
+            out.append((lab + " (Entry)", [("PRE-CONDITION", f": the System shall enter {nm} when"), (None, "• " + x)], nm))
+        for k, x in acts:
+            head = "ACTION on entry" if k == E else f"ACTION while in {nm}"
+            out.append((lab + " (Action)", [(head, ": the System shall"), (None, "• " + x)], nm))
+        for r in rest:
+            if r[0] == N:
                 out.append((lab + " (Action)", [("NEXT STATE", ": the System shall go to"), (None, "• " + r[1])], nm))
             elif r[0] == F:
                 out.append((lab + " (Action)", [("FAULTS", ": the System shall"), (None, "• " + r[1])], nm))
